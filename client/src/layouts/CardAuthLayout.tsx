@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link } from '@/components/ui/Link';
+import { WEBSITE_HOME_URL } from '@/lib/websiteUrl';
 import logoUrl from '@/assets/pr-claight-logo.avif';
 import { ParticleField } from '@/components/ui/ParticleField';
 
@@ -26,9 +26,10 @@ export function CardAuthLayout({ children, aside, asideFirst = false }: CardAuth
           <span aria-hidden className="absolute -bottom-20 -left-16 -z-10 size-44 rounded-full bg-accent/5" />
           <div className="flex h-full flex-col p-6 sm:p-10 scrollbar-none lg:overflow-x-hidden lg:overflow-y-auto lg:px-10 lg:py-(--density-card-py) xl:px-12">
             {/* Logo is pinned top-left on every auth page; the form is centred in the space below it (symmetric padding keeps a minimum gap). */}
-            <Link href="/account/login" className="self-start">
+            {/* Logo goes back to the public website home (full page load: it is a different app). */}
+            <a href={WEBSITE_HOME_URL} aria-label="Back to Procurement Resource website" className="self-start">
               <img src={logoUrl} alt="Procurement Resource | Claight" className="h-8 w-auto" />
-            </Link>
+            </a>
             <div className="my-auto flex flex-col py-(--density-section)">{children}</div>
           </div>
         </main>
