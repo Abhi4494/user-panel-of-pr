@@ -27,8 +27,24 @@ function currentPath() {
 
 const currentSearch = () => window.location.search;
 
+/**
+ * Paths this app owns. Everything else (e.g. `/reports/...`, `/news-and-articles/...`) belongs to the public website that
+ * serves this app under the same domain, so it must load as a normal page instead of being handled in-app (the app
+ * would show its login screen for an unknown path).
+ */
+const APP_ROOTS = ['/account', '/accounts', '/dashboard', '/price-trend-dashboard', '/costmodel'];
+
+export function isAppPath(to: string) {
+  const path = new URL(to, window.location.origin).pathname.toLowerCase().replace(/\/+$/, '');
+  return APP_ROOTS.some((root) => path === root || path.startsWith(`${root}/`));
+}
+
 /** Go to `to` (path + optional query) with a new history entry. Navigating to the exact current URL does nothing. */
 export function navigate(to: string) {
+  if (!isAppPath(to)) {
+    window.location.assign(to);
+    return;
+  }
   const target = new URL(to, window.location.origin);
   if (target.pathname === window.location.pathname && target.search === window.location.search) return;
   window.history.pushState(null, '', to);
