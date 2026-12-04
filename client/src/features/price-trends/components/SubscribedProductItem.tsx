@@ -15,7 +15,15 @@ export function SubscribedProductItem({ product }: { product: SubscribedProduct 
           <span className="block text-sm leading-snug font-medium text-dash-ink">{product.name}</span>
           <span className="block text-caption leading-snug text-dash-subtle">{product.categoryName}</span>
         </span>
-        <span className="shrink-0 rounded-full bg-dash-pill px-2.5 py-1 text-eyebrow leading-4 text-dash-pill-text">{product.subscribed ? 'Subscribed' : 'Not Subscribed'}</span>
+        <span
+          className={`shrink-0 rounded-full px-2.5 py-1 text-eyebrow leading-4 font-medium ${
+            product.subscribed
+              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' // green: the user has access
+              : 'bg-amber-500/15 text-amber-800 dark:text-amber-300' // amber: not yet subscribed
+          }`}
+        >
+          {product.subscribed ? 'Subscribed' : 'Not Subscribed'}
+        </span>
       </Link>
     </li>
   );
