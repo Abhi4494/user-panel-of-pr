@@ -146,6 +146,9 @@
   --dash-tab-idle: #cecece; /* inactive tab label */
   --dash-divider: #ededed; /* rows inside the price-change card */
   --dash-window-fill: #e4e3ea; /* navigator selection */
+  --dash-tooltip-bg: #ffffff; /* chart hover tooltip */
+  --dash-tooltip-border: #dbdbdb;
+  --dash-tooltip-shadow: 0 6px 18px rgb(40 50 82 / 16%);
   --dash-window-line: #bdbec4;
   /* Production Cost Report screens, sampled from the reference. */
   --dash-panel-soft: #f5f6fa; /* "Recent Cost Models" panel, search field */
@@ -222,6 +225,9 @@
   --dash-tab-idle: #4b5283;
   --dash-divider: #222850;
   --dash-window-fill: #232a5c;
+  --dash-tooltip-bg: #1f2557; /* lighter than the chart card (#151a38) so it stands out */
+  --dash-tooltip-border: #3b4486;
+  --dash-tooltip-shadow: 0 8px 22px rgb(0 0 0 / 55%);
   --dash-window-line: #3a4175;
   --dash-panel-soft: #151a38;
   --dash-placeholder: #5b6390;
@@ -295,6 +301,8 @@
   --color-dash-tab-idle: var(--dash-tab-idle);
   --color-dash-divider: var(--dash-divider);
   --color-dash-window-fill: var(--dash-window-fill);
+  --color-dash-tooltip-bg: var(--dash-tooltip-bg);
+  --color-dash-tooltip-border: var(--dash-tooltip-border);
   --color-dash-window-line: var(--dash-window-line);
   --color-dash-panel-soft: var(--dash-panel-soft);
   --color-dash-placeholder: var(--dash-placeholder);

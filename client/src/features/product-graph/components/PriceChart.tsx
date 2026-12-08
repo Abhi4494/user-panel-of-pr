@@ -83,7 +83,7 @@ function PriceTooltip({ active, payload, unit, seriesLabel, extraLabels }: Toolt
   const all = row.all as number;
   const isForecast = row.value === undefined;
   return (
-    <div className="pointer-events-none flex w-56 flex-col gap-2 rounded-md border border-dash-control-border bg-dash-surface px-3 py-2.5 text-caption shadow-dash-card">
+    <div style={{ boxShadow: 'var(--dash-tooltip-shadow)' }} className="pointer-events-none flex w-56 flex-col gap-2 rounded-md border border-dash-tooltip-border bg-dash-tooltip-bg px-3 py-2.5 text-caption">
       <p className="border-b border-dash-divider pb-1.5 font-medium text-dash-ink">{formatDate(t)}</p>
       {all != null && <TooltipEntry color="var(--dash-chart-line)" label={seriesLabel} value={all} unit={unit} isForecast={isForecast} />}
       {extraLabels.map((label, idx) => {
