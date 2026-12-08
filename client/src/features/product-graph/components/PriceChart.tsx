@@ -57,6 +57,25 @@ function TimeTick({ x = 0, y = 0, payload, tickUnit, chartWidth }: TickProps) {
   );
 }
 
+/** One series line in the tooltip: colour dot + name on top, price and unit below, with a small "Forecast" tag when it is one. */
+function TooltipEntry({ color, label, value, unit, isForecast }: { color: string; label: string; value: number; unit: string; isForecast: boolean }) {
+  return (
+    <div className="min-w-0">
+      <p className="flex items-start gap-1.5 text-dash-subtle">
+        <span aria-hidden className="mt-1 size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+        <span className="min-w-0 break-words leading-snug">{label}</span>
+      </p>
+      <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 pl-3.5">
+        <span className="text-sm font-semibold tabular-nums" style={{ color }}>
+          {formatPrice(value)}
+        </span>
+        <span className="text-dash-subtle">{unit}</span>
+        {isForecast && <span className="rounded bg-dash-window-fill px-1.5 py-px text-[10px] font-medium text-dash-ink">Forecast</span>}
+      </p>
+    </div>
+  );
+}
+
 function PriceTooltip({ active, payload, unit, seriesLabel, extraLabels }: TooltipProps<number, string> & { unit: string; seriesLabel: string; extraLabels: string[] }) {
   const row = payload?.[0]?.payload as Record<string, unknown> | undefined;
   if (!active || !row) return null;
@@ -64,25 +83,14 @@ function PriceTooltip({ active, payload, unit, seriesLabel, extraLabels }: Toolt
   const all = row.all as number;
   const isForecast = row.value === undefined;
   return (
-    <div className="rounded-md border border-dash-control-border bg-dash-surface px-3 py-2 text-caption shadow-dash-card min-w-32 max-w-72">
-      <p className="mb-1 text-dash-subtle">{formatDate(t)}</p>
-      <p className="font-semibold whitespace-nowrap text-dash-ink" style={{ color: 'var(--dash-chart-line)' }}>
-        <span className="font-normal text-dash-subtle">{seriesLabel}: </span>
-        {formatPrice(all)}
-        {isForecast && <span className="ml-1 font-normal text-dash-subtle">(forecast)</span>}
-      </p>
+    <div className="pointer-events-none flex w-56 flex-col gap-2 rounded-md border border-dash-control-border bg-dash-surface px-3 py-2.5 text-caption shadow-dash-card">
+      <p className="border-b border-dash-divider pb-1.5 font-medium text-dash-ink">{formatDate(t)}</p>
+      {all != null && <TooltipEntry color="var(--dash-chart-line)" label={seriesLabel} value={all} unit={unit} isForecast={isForecast} />}
       {extraLabels.map((label, idx) => {
         const n = idx + 1;
         const val = (row[`v${n}`] ?? row[`f${n}`]) as number | undefined;
         if (val == null) return null;
-        const isFc = row[`v${n}`] == null;
-        return (
-          <p key={n} className="font-semibold whitespace-nowrap" style={{ color: extraColor(idx) }}>
-            <span className="font-normal" style={{ color: extraColor(idx) }}>{label} ({unit}): </span>
-            {formatPrice(val)}
-            {isFc && <span className="ml-1 font-normal" style={{ color: extraColor(idx), opacity: 0.7 }}>(forecast)</span>}
-          </p>
-        );
+        return <TooltipEntry key={n} color={extraColor(idx)} label={label} value={val} unit={unit} isForecast={row[`v${n}`] == null} />;
       })}
     </div>
   );
@@ -175,7 +183,7 @@ export function PriceChart({ rows, window, unit, seriesLabel = '', extraSeries =
             tickFormatter={formatPrice}
             tick={{ fontSize: 10, fill: 'var(--dash-chart-axis)' }}
           />
-          <Tooltip content={<PriceTooltip unit={unit} seriesLabel={seriesLabel} extraLabels={extraSeries.map((s) => s.label)} />} cursor={{ stroke: 'var(--dash-chart-axis)', strokeDasharray: '3 3' }} isAnimationActive={false} />
+          <Tooltip offset={16} allowEscapeViewBox={{ x: false, y: true }} wrapperStyle={{ pointerEvents: 'none', zIndex: 20 }} content={<PriceTooltip unit={unit} seriesLabel={seriesLabel} extraLabels={extraSeries.map((s) => s.label)} />} cursor={{ stroke: 'var(--dash-chart-axis)', strokeDasharray: '3 3' }} isAnimationActive={false} />
           {/* Primary series — connectNulls so extra-series rows between primary timestamps don't break the line */}
           <Line dataKey="value" type="linear" stroke="var(--dash-chart-line)" strokeWidth={2} dot={false} connectNulls activeDot={{ r: 4, stroke: 'var(--dash-surface)', strokeWidth: 2 }} isAnimationActive={false} />
           <Line dataKey="forecast" type="linear" stroke="var(--dash-chart-line)" strokeWidth={2} strokeDasharray="4 3" dot={false} connectNulls activeDot={{ r: 4, stroke: 'var(--dash-surface)', strokeWidth: 2 }} isAnimationActive={false} />
