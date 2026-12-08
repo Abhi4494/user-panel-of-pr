@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import type { ChartRow } from '@/features/product-graph/lib/chartRows';
 import { formatDate } from '@/features/product-graph/lib/format';
-import { buildNavigatorPaths } from '@/features/product-graph/lib/navigatorPaths';
+import { buildNavigatorPaths, buildNavigatorTicks } from '@/features/product-graph/lib/navigatorPaths';
 import { DAY_MS, MIN_SPAN, clampWindow, type Extent, type TimeWindow } from '@/features/product-graph/lib/priceWindow';
 
 interface PriceNavigatorProps {
@@ -31,6 +31,7 @@ export function PriceNavigator({ rows, extent, window, onChange }: PriceNavigato
   const trackRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const paths = useMemo(() => buildNavigatorPaths(rows, extent), [rows, extent]);
+  const ticks = useMemo(() => buildNavigatorTicks(extent), [extent]);
   const total = extent.max - extent.min;
   const pct = (time: number) => ((time - extent.min) / total) * 100;
 
@@ -64,46 +65,64 @@ export function PriceNavigator({ rows, extent, window, onChange }: PriceNavigato
   }
 
   const handle =
-    'absolute top-1/2 z-10 h-4 w-2 -translate-y-1/2 cursor-ew-resize touch-none rounded-sm border border-dash-window-line bg-dash-surface focus-visible:outline-2 focus-visible:outline-dash-accent';
+    'absolute top-1/2 z-10 h-7 w-2.5 -translate-y-1/2 cursor-ew-resize touch-none rounded-sm border border-dash-window-line bg-dash-surface shadow-sm focus-visible:outline-2 focus-visible:outline-dash-accent';
 
   return (
-    <div ref={trackRef} className="relative h-14 select-none">
-      <svg aria-hidden viewBox="0 0 1000 100" preserveAspectRatio="none" className="absolute inset-0 size-full">
-        <defs>
-          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" style={{ stopColor: 'var(--dash-chart-line)', stopOpacity: 0.55 }} />
-            <stop offset="100%" style={{ stopColor: 'var(--dash-chart-line)', stopOpacity: 0.05 }} />
-          </linearGradient>
-        </defs>
-        <path d={paths.area} fill={`url(#${gradientId})`} />
-        <path d={paths.line} fill="none" stroke="var(--dash-chart-line)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-      </svg>
+    <div>
+      <div ref={trackRef} className="relative h-20 select-none overflow-hidden rounded-md border border-dash-divider">
+        <svg aria-hidden viewBox="0 0 1000 100" preserveAspectRatio="none" className="absolute inset-0 size-full">
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" style={{ stopColor: 'var(--dash-chart-line)', stopOpacity: 0.55 }} />
+              <stop offset="100%" style={{ stopColor: 'var(--dash-chart-line)', stopOpacity: 0.05 }} />
+            </linearGradient>
+          </defs>
+          <path d={paths.area} fill={`url(#${gradientId})`} />
+          <path d={paths.line} fill="none" stroke="var(--dash-chart-line)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+          {paths.forecastLine && (
+            <path d={paths.forecastLine} fill="none" stroke="var(--dash-chart-line)" strokeWidth={1.5} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+          )}
+        </svg>
 
-      <div
-        onPointerDown={(event) => begin('move', event)}
-        onPointerMove={move}
-        onPointerUp={end}
-        onPointerCancel={end}
-        className="absolute inset-y-0 cursor-grab touch-none border border-dashed border-dash-window-line bg-dash-window-fill/40 active:cursor-grabbing"
-        style={{ left: `${pct(window.from)}%`, width: `${pct(window.to) - pct(window.from)}%` }}
-      >
-        {(['left', 'right'] as const).map((side) => (
-          <span
-            key={side}
-            role="slider"
-            tabIndex={0}
-            aria-label={side === 'left' ? 'Start of visible range' : 'End of visible range'}
-            aria-valuemin={extent.min}
-            aria-valuemax={extent.max}
-            aria-valuenow={side === 'left' ? window.from : window.to}
-            aria-valuetext={formatDate(side === 'left' ? window.from : window.to)}
-            onPointerDown={(event) => begin(side, event)}
-            onPointerMove={move}
-            onPointerUp={end}
-            onPointerCancel={end}
-            onKeyDown={(event) => nudge(side, event)}
-            className={`${handle} ${side === 'left' ? '-left-1' : '-right-1'}`}
-          />
+        {/* Dim everything outside the selected window so the visible range stands out. */}
+        <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 bg-dash-surface/60" style={{ width: `${pct(window.from)}%` }} />
+        <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 bg-dash-surface/60" style={{ width: `${100 - pct(window.to)}%` }} />
+
+        <div
+          onPointerDown={(event) => begin('move', event)}
+          onPointerMove={move}
+          onPointerUp={end}
+          onPointerCancel={end}
+          className="absolute inset-y-0 cursor-grab touch-none border-x-2 border-dash-window-line active:cursor-grabbing"
+          style={{ left: `${pct(window.from)}%`, width: `${pct(window.to) - pct(window.from)}%` }}
+        >
+          {(['left', 'right'] as const).map((side) => (
+            <span
+              key={side}
+              role="slider"
+              tabIndex={0}
+              aria-label={side === 'left' ? 'Start of visible range' : 'End of visible range'}
+              aria-valuemin={extent.min}
+              aria-valuemax={extent.max}
+              aria-valuenow={side === 'left' ? window.from : window.to}
+              aria-valuetext={formatDate(side === 'left' ? window.from : window.to)}
+              onPointerDown={(event) => begin(side, event)}
+              onPointerMove={move}
+              onPointerUp={end}
+              onPointerCancel={end}
+              onKeyDown={(event) => nudge(side, event)}
+              className={`${handle} ${side === 'left' ? '-left-1.5' : '-right-1.5'}`}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Year labels, on the same time scale as the overview. */}
+      <div aria-hidden className="relative mt-1 h-4 text-[10px]" style={{ color: 'var(--dash-chart-axis)' }}>
+        {ticks.map((tick) => (
+          <span key={tick.time} className="absolute -translate-x-1/2" style={{ left: `${pct(tick.time)}%` }}>
+            {tick.label}
+          </span>
         ))}
       </div>
     </div>
