@@ -146,9 +146,13 @@
   --dash-tab-idle: #cecece; /* inactive tab label */
   --dash-divider: #ededed; /* rows inside the price-change card */
   --dash-window-fill: #e4e3ea; /* navigator selection */
-  --dash-tooltip-bg: #ffffff; /* chart hover tooltip */
-  --dash-tooltip-border: #dbdbdb;
-  --dash-tooltip-shadow: 0 6px 18px rgb(40 50 82 / 16%);
+  --dash-tooltip-bg: #0f2a6b; /* chart hover tooltip: brand navy card on the pale chart */
+  --dash-tooltip-border: #2a4590;
+  --dash-tooltip-shadow: 0 8px 22px rgb(15 42 107 / 35%);
+  --dash-tooltip-text: #ffffff;
+  --dash-tooltip-muted: #b4c1ec;
+  --dash-tooltip-tag: rgb(255 255 255 / 16%);
+  --dash-tooltip-accent: #ffffff; /* dot + price of the main series (the chart line colour is too dark for a navy card) */
   --dash-window-line: #bdbec4;
   /* Production Cost Report screens, sampled from the reference. */
   --dash-panel-soft: #f5f6fa; /* "Recent Cost Models" panel, search field */
@@ -228,6 +232,10 @@
   --dash-tooltip-bg: #1f2557; /* lighter than the chart card (#151a38) so it stands out */
   --dash-tooltip-border: #3b4486;
   --dash-tooltip-shadow: 0 8px 22px rgb(0 0 0 / 55%);
+  --dash-tooltip-text: #e4e7f7;
+  --dash-tooltip-muted: #9aa3d0;
+  --dash-tooltip-tag: rgb(255 255 255 / 12%);
+  --dash-tooltip-accent: #aeb8ff;
   --dash-window-line: #3a4175;
   --dash-panel-soft: #151a38;
   --dash-placeholder: #5b6390;
@@ -303,6 +311,9 @@
   --color-dash-window-fill: var(--dash-window-fill);
   --color-dash-tooltip-bg: var(--dash-tooltip-bg);
   --color-dash-tooltip-border: var(--dash-tooltip-border);
+  --color-dash-tooltip-text: var(--dash-tooltip-text);
+  --color-dash-tooltip-muted: var(--dash-tooltip-muted);
+  --color-dash-tooltip-tag: var(--dash-tooltip-tag);
   --color-dash-window-line: var(--dash-window-line);
   --color-dash-panel-soft: var(--dash-panel-soft);
   --color-dash-placeholder: var(--dash-placeholder);

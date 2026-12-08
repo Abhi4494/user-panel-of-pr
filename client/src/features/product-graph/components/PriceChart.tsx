@@ -61,7 +61,7 @@ function TimeTick({ x = 0, y = 0, payload, tickUnit, chartWidth }: TickProps) {
 function TooltipEntry({ color, label, value, unit, isForecast }: { color: string; label: string; value: number; unit: string; isForecast: boolean }) {
   return (
     <div className="min-w-0">
-      <p className="flex items-start gap-1.5 text-dash-subtle">
+      <p className="flex items-start gap-1.5 text-dash-tooltip-muted">
         <span aria-hidden className="mt-1 size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
         <span className="min-w-0 break-words leading-snug">{label}</span>
       </p>
@@ -69,8 +69,8 @@ function TooltipEntry({ color, label, value, unit, isForecast }: { color: string
         <span className="text-sm font-semibold tabular-nums" style={{ color }}>
           {formatPrice(value)}
         </span>
-        <span className="text-dash-subtle">{unit}</span>
-        {isForecast && <span className="rounded bg-dash-window-fill px-1.5 py-px text-[10px] font-medium text-dash-ink">Forecast</span>}
+        <span className="text-dash-tooltip-muted">{unit}</span>
+        {isForecast && <span className="rounded bg-dash-tooltip-tag px-1.5 py-px text-[10px] font-medium text-dash-tooltip-text">Forecast</span>}
       </p>
     </div>
   );
@@ -83,9 +83,9 @@ function PriceTooltip({ active, payload, unit, seriesLabel, extraLabels }: Toolt
   const all = row.all as number;
   const isForecast = row.value === undefined;
   return (
-    <div style={{ boxShadow: 'var(--dash-tooltip-shadow)' }} className="pointer-events-none flex w-56 flex-col gap-2 rounded-md border border-dash-tooltip-border bg-dash-tooltip-bg px-3 py-2.5 text-caption">
-      <p className="border-b border-dash-divider pb-1.5 font-medium text-dash-ink">{formatDate(t)}</p>
-      {all != null && <TooltipEntry color="var(--dash-chart-line)" label={seriesLabel} value={all} unit={unit} isForecast={isForecast} />}
+    <div style={{ boxShadow: 'var(--dash-tooltip-shadow)' }} className="pointer-events-none flex w-56 flex-col gap-2 rounded-md border border-dash-tooltip-border bg-dash-tooltip-bg px-3 py-2.5 text-caption text-dash-tooltip-text">
+      <p className="border-b border-dash-tooltip-border pb-1.5 font-medium text-dash-tooltip-text">{formatDate(t)}</p>
+      {all != null && <TooltipEntry color="var(--dash-tooltip-accent)" label={seriesLabel} value={all} unit={unit} isForecast={isForecast} />}
       {extraLabels.map((label, idx) => {
         const n = idx + 1;
         const val = (row[`v${n}`] ?? row[`f${n}`]) as number | undefined;
