@@ -2,7 +2,7 @@ import { RefreshCw } from 'lucide-react';
 import { useId, type InputHTMLAttributes } from 'react';
 import { FieldError, softInputClass } from '@/components/ui/TextField';
 import { CAPTCHA_VIEW, type CaptchaChallenge } from '@/features/auth/captcha';
-
+ 
 interface CaptchaFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'name'> {
   id: string;
   name: string;
