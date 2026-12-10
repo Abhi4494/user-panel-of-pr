@@ -22,6 +22,8 @@ interface PriceChartProps {
   unit: string;
   seriesLabel?: string;
   extraSeries?: ExtraSeriesEntry[];
+  /** Like the .NET dashboard: every series gets its own hidden y-axis, so each line fills the chart on its own scale. */
+  independentScale?: boolean;
 }
 
 interface TickProps {
@@ -76,9 +78,43 @@ function TooltipEntry({ color, label, value, unit, isForecast }: { color: string
   );
 }
 
-function PriceTooltip({ active, payload, unit, seriesLabel, extraLabels }: TooltipProps<number, string> & { unit: string; seriesLabel: string; extraLabels: string[] }) {
+const NET_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** 1717200000000 -> "01/Jun/2024" (the .NET dashboard tooltip format). */
+const netDate = (ts: number) => {
+  const d = new Date(ts);
+  return `${String(d.getUTCDate()).padStart(2, '0')}/${NET_MONTHS[d.getUTCMonth()]}/${d.getUTCFullYear()}`;
+};
+
+/** Light card like the .NET (ApexCharts) tooltip: grey date header, then "● Series name: value" per series. */
+function NetTooltip({ row, seriesLabel, extraLabels }: { row: Record<string, unknown>; seriesLabel: string; extraLabels: string[] }) {
+  const entries: { color: string; label: string; value: number }[] = [];
+  const own = (row.value ?? row.forecast) as number | undefined;
+  if (own != null) entries.push({ color: 'var(--dash-chart-line)', label: seriesLabel, value: own });
+  extraLabels.forEach((label, idx) => {
+    const val = (row[`v${idx + 1}`] ?? row[`f${idx + 1}`]) as number | undefined;
+    if (val != null) entries.push({ color: extraColor(idx), label, value: val });
+  });
+  if (!entries.length) return null;
+  return (
+    <div className="pointer-events-none w-max max-w-[22rem] overflow-hidden rounded border border-gray-200 bg-white text-xs text-gray-800 shadow-lg">
+      <p className="border-b border-gray-200 bg-gray-100 px-3 py-1.5">{netDate(row.t as number)}</p>
+      <div className="flex flex-col gap-1.5 px-3 py-2">
+        {entries.map((e, i) => (
+          <p key={i} className="flex items-center gap-2">
+            <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: e.color }} />
+            <span className="break-words">{e.label}:</span>
+            <span className="font-bold tabular-nums">{formatPrice(e.value)}</span>
+          </p>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function PriceTooltip({ active, payload, unit, seriesLabel, extraLabels, netStyle = false }: TooltipProps<number, string> & { unit: string; seriesLabel: string; extraLabels: string[]; netStyle?: boolean }) {
   const row = payload?.[0]?.payload as Record<string, unknown> | undefined;
   if (!active || !row) return null;
+  if (netStyle) return <NetTooltip row={row} seriesLabel={seriesLabel} extraLabels={extraLabels} />;
   const t = row.t as number;
   const all = row.all as number;
   const isForecast = row.value === undefined;
@@ -96,7 +132,7 @@ function PriceTooltip({ active, payload, unit, seriesLabel, extraLabels }: Toolt
   );
 }
 
-export function PriceChart({ rows, window, unit, seriesLabel = '', extraSeries = [] }: PriceChartProps) {
+export function PriceChart({ rows, window, unit, seriesLabel = '', extraSeries = [], independentScale = false }: PriceChartProps) {
   const [width, setWidth] = useState(720);
 
   const { ticks, tickUnit } = useMemo(() => {
@@ -142,7 +178,9 @@ export function PriceChart({ rows, window, unit, seriesLabel = '', extraSeries =
     mergedData.forEach((row) => {
       const t = row.t as number;
       if (t < window.from || t > window.to) return;
-      if (row.all != null) allValues.push(row.all as number);
+      // independentScale: rows that exist only for another series carry `all` too; they must not stretch this axis.
+      if (row.all != null && (!independentScale || row.value != null || row.forecast != null)) allValues.push(row.all as number);
+      if (independentScale) return;
       extraSeries.forEach((_, idx) => {
         const val = row[`a${idx + 1}`] as number | undefined;
         if (val != null) allValues.push(val);
@@ -152,7 +190,22 @@ export function PriceChart({ rows, window, unit, seriesLabel = '', extraSeries =
       ? computeYAxis(Math.min(...allValues), Math.max(...allValues))
       : { domain: [0, 100] as [number, number], step: 25 };
     return { domain, ticks: ticksBetween(domain[0], domain[1], step) };
-  }, [mergedData, window.from, window.to, extraSeries]);
+  }, [mergedData, window.from, window.to, extraSeries, independentScale]);
+
+  // independentScale: one hidden axis per extra series, scaled to that series' own values (same as the .NET dashboard).
+  const extraScales = useMemo(() => {
+    if (!independentScale) return [] as { domain: [number, number]; ticks: number[] }[];
+    return extraSeries.map((_, idx) => {
+      const vals: number[] = [];
+      mergedData.forEach((row) => {
+        const t = row.t as number;
+        const v = row[`a${idx + 1}`] as number | undefined;
+        if (v != null && t >= window.from && t <= window.to) vals.push(v);
+      });
+      const { domain, step } = vals.length ? computeYAxis(Math.min(...vals), Math.max(...vals)) : { domain: [0, 100] as [number, number], step: 25 };
+      return { domain, ticks: ticksBetween(domain[0], domain[1], step) };
+    });
+  }, [independentScale, extraSeries, mergedData, window.from, window.to]);
 
   return (
     <div className="h-72 w-full">
@@ -183,7 +236,10 @@ export function PriceChart({ rows, window, unit, seriesLabel = '', extraSeries =
             tickFormatter={formatPrice}
             tick={{ fontSize: 10, fill: 'var(--dash-chart-axis)' }}
           />
-          <Tooltip offset={16} allowEscapeViewBox={{ x: false, y: true }} wrapperStyle={{ pointerEvents: 'none', zIndex: 20 }} content={<PriceTooltip unit={unit} seriesLabel={seriesLabel} extraLabels={extraSeries.map((s) => s.label)} />} cursor={{ stroke: 'var(--dash-chart-axis)', strokeDasharray: '3 3' }} isAnimationActive={false} />
+          <Tooltip offset={16} allowEscapeViewBox={{ x: false, y: true }} wrapperStyle={{ pointerEvents: 'none', zIndex: 20 }} content={<PriceTooltip unit={unit} seriesLabel={seriesLabel} extraLabels={extraSeries.map((s) => s.label)} netStyle={independentScale} />} cursor={{ stroke: 'var(--dash-chart-axis)', strokeDasharray: '3 3' }} isAnimationActive={false} />
+          {independentScale && extraSeries.map((_, idx) => (
+            <YAxis key={`y${idx + 1}`} yAxisId={`e${idx + 1}`} hide domain={extraScales[idx]?.domain} allowDataOverflow />
+          ))}
           {/* Primary series — connectNulls so extra-series rows between primary timestamps don't break the line */}
           <Line dataKey="value" type="linear" stroke="var(--dash-chart-line)" strokeWidth={2} dot={false} connectNulls activeDot={{ r: 4, stroke: 'var(--dash-surface)', strokeWidth: 2 }} isAnimationActive={false} />
           <Line dataKey="forecast" type="linear" stroke="var(--dash-chart-line)" strokeWidth={2} strokeDasharray="4 3" dot={false} connectNulls activeDot={{ r: 4, stroke: 'var(--dash-surface)', strokeWidth: 2 }} isAnimationActive={false} />
@@ -192,8 +248,8 @@ export function PriceChart({ rows, window, unit, seriesLabel = '', extraSeries =
             const n = idx + 1;
             const color = extraColor(idx);
             return [
-              <Line key={`v${n}`} dataKey={`v${n}`} type="linear" stroke={color} strokeWidth={2} dot={false} connectNulls activeDot={{ r: 4, stroke: 'var(--dash-surface)', strokeWidth: 2 }} isAnimationActive={false} />,
-              <Line key={`f${n}`} dataKey={`f${n}`} type="linear" stroke={color} strokeWidth={2} strokeDasharray="4 3" dot={false} connectNulls activeDot={{ r: 4, stroke: 'var(--dash-surface)', strokeWidth: 2 }} isAnimationActive={false} />,
+              <Line key={`v${n}`} {...(independentScale ? { yAxisId: `e${n}` } : {})} dataKey={`v${n}`} type="linear" stroke={color} strokeWidth={2} dot={false} connectNulls activeDot={{ r: 4, stroke: 'var(--dash-surface)', strokeWidth: 2 }} isAnimationActive={false} />,
+              <Line key={`f${n}`} {...(independentScale ? { yAxisId: `e${n}` } : {})} dataKey={`f${n}`} type="linear" stroke={color} strokeWidth={2} strokeDasharray="4 3" dot={false} connectNulls activeDot={{ r: 4, stroke: 'var(--dash-surface)', strokeWidth: 2 }} isAnimationActive={false} />,
             ];
           })}
         </LineChart>

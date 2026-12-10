@@ -94,7 +94,7 @@ function SavedGraphView({ savedGraph }: { savedGraph: SavedGraph & { slug: strin
         {product.data ? (
           <>
             {product.data.graph.series.length > 0
-              ? <ProductGraphCard graph={product.data.graph} info={product.data.info} extraSeries={extraSeries} onOpenFilters={() => setFiltersOpen(true)} onOpenInfo={() => setInfoOpen(true)} onOpenAlert={() => setAlertOpen(true)} onOpenSave={() => setSaveOpen(true)} onOpenAdd={() => setAddOpen(true)} />
+              ? <ProductGraphCard graph={product.data.graph} info={product.data.info} extraSeries={extraSeries} savedView onOpenFilters={() => setFiltersOpen(true)} onOpenInfo={() => setInfoOpen(true)} onOpenAlert={() => setAlertOpen(true)} onOpenSave={() => setSaveOpen(true)} onOpenAdd={() => setAddOpen(true)} />
               : <GraphUnavailableCard graph={product.data.graph} onOpenFilters={() => setFiltersOpen(true)} />}
             <PriceSummaryPanel graph={product.data.graph} />
           </>

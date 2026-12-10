@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { ChartActions } from '@/features/product-graph/components/ChartActions';
 import { ChartHeader } from '@/features/product-graph/components/ChartHeader';
@@ -16,6 +16,7 @@ export function ProductGraphCard({
   graph,
   info,
   extraSeries = [],
+  savedView = false,
   onOpenFilters,
   onOpenInfo,
   onOpenAlert,
@@ -25,6 +26,8 @@ export function ProductGraphCard({
   graph: ProductGraph;
   info: ProductInfo;
   extraSeries?: ExtraSeriesEntry[];
+  /** Saved-graph view: like the .NET page, the chart opens on the full range of ALL series, each on its own y-scale. */
+  savedView?: boolean;
   onOpenFilters: () => void;
   onOpenInfo: () => void;
   onOpenAlert: () => void;
@@ -32,9 +35,28 @@ export function ProductGraphCard({
   onOpenAdd: () => void;
 }) {
   const rows = useMemo(() => toChartRows(graph.series), [graph.series]);
-  const extent = useMemo(() => extentOf(rows), [rows]);
-  const [window, setWindow] = useState<TimeWindow>(() => windowForRange('home', extent));
-  const [active, setActive] = useState<RangeId | null>('home');
+  const extent = useMemo(() => {
+    const own = extentOf(rows);
+    if (!savedView) return own;
+    let { min, max } = own;
+    for (const s of extraSeries) {
+      for (const p of s.points) {
+        const t = Date.parse(p.date);
+        if (Number.isFinite(t)) {
+          if (t < min) min = t;
+          if (t > max) max = t;
+        }
+      }
+    }
+    return { min, max };
+  }, [rows, savedView, extraSeries]);
+  const initialRange: RangeId = savedView ? 'All' : 'home';
+  const [window, setWindow] = useState<TimeWindow>(() => windowForRange(initialRange, extent));
+  const [active, setActive] = useState<RangeId | null>(initialRange);
+  // Extra series arrive after the chart first renders: re-fit the window to the full range while "All" is still selected.
+  useEffect(() => {
+    if (active === 'All') setWindow(windowForRange('All', extent));
+  }, [extent, active]);
   const [downloading, setDownloading] = useState(false);
 
   const selectRange = (range: RangeId) => {
@@ -99,7 +121,7 @@ export function ProductGraphCard({
           }
         >
           <Suspense fallback={<div aria-busy="true" className="h-104 animate-pulse rounded-lg bg-dash-hover motion-reduce:animate-none" />}>
-            <PriceChartPanel rows={rows} extent={extent} window={window} unit={graph.latest.unit} seriesLabel={graph.seriesLabel} extraSeries={extraSeries} onWindowChange={customWindow} />
+            <PriceChartPanel independentScale={savedView} rows={rows} extent={extent} window={window} unit={graph.latest.unit} seriesLabel={graph.seriesLabel} extraSeries={extraSeries} onWindowChange={customWindow} />
           </Suspense>
         </ErrorBoundary>
       </div>

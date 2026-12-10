@@ -18,6 +18,10 @@ const cleanUnit = (name: string | null | undefined) => (name && name.trim().toLo
 const currencyUnit = (currency: string | null | undefined, unit: string) =>
   [currency?.toUpperCase(), unit].filter(Boolean).join('/');
 
+/** Same text as the .NET legend / tooltip: Product(Country, LocationData, CUR/Unit). */
+const legendName = (s: SavedGraphSeries, unitLabel: string) =>
+  `${s.productName ?? s.slug ?? ''}(${[s.locationName, s.locationData, unitLabel].filter(Boolean).join(', ')})`;
+
 /** Fetches all series in parallel and renders a compact multi-series chart preview. */
 function SavedGraphMiniChart({
   graphId,
@@ -25,12 +29,14 @@ function SavedGraphMiniChart({
   unitId,
   currency,
   unit,
+  unitLabel,
 }: {
   graphId: number;
   series: SavedGraphSeries[];
   unitId: string;
   currency: string;
   unit: string;
+  unitLabel: string;
 }) {
   const seriesKey = series.map((s) => `${s.slug}/${s.locationShortName}`).join(',');
 
@@ -49,14 +55,29 @@ function SavedGraphMiniChart({
 
   const primaryPoints = dataAsync.data?.[0] ?? [];
   const rows = useMemo(() => toChartRows(primaryPoints), [primaryPoints]);
-  const extent = useMemo(() => (rows.length ? extentOf(rows) : null), [rows]);
-  const window = useMemo(() => (extent ? windowForRange('1Y', extent) : null), [extent]);
+  // Same as the .NET dashboard (ApexCharts): the x-axis spans EVERY series, from the earliest to the latest date, so a series
+  // whose data ends earlier (or starts later) than the first one is still drawn instead of falling outside a 1-year window.
+  const extent = useMemo(() => {
+    if (!rows.length) return null;
+    let { min, max } = extentOf(rows);
+    for (const pts of dataAsync.data?.slice(1) ?? []) {
+      for (const p of pts) {
+        const t = Date.parse(p.date);
+        if (Number.isFinite(t)) {
+          if (t < min) min = t;
+          if (t > max) max = t;
+        }
+      }
+    }
+    return { min, max };
+  }, [rows, dataAsync.data]);
+  const window = useMemo(() => (extent ? windowForRange('All', extent) : null), [extent]);
 
   const validSeries = series.filter((s) => s.slug && s.locationShortName);
   const extraSeries = useMemo((): ExtraSeriesEntry[] => {
     if (!dataAsync.data) return [];
     return validSeries.slice(1).map((s, i) => ({
-      label: s.productName ?? s.slug ?? '',
+      label: legendName(s, unitLabel),
       points: dataAsync.data![i + 1] ?? [],
     }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -81,8 +102,8 @@ function SavedGraphMiniChart({
   }
 
   return (
-    <div className="h-52 overflow-hidden">
-      <PriceChart rows={rows} window={window} unit={unit} extraSeries={extraSeries} />
+    <div className="h-72">
+      <PriceChart rows={rows} window={window} unit={unit} seriesLabel={validSeries[0] ? legendName(validSeries[0], unitLabel) : ''} extraSeries={extraSeries} independentScale />
     </div>
   );
 }
@@ -213,6 +234,7 @@ function GraphCard({
               unitId={graph.unitId!}
               currency={graph.currency!}
               unit={unitName || graph.unitId || ''}
+              unitLabel={unitLabel}
             />
           ) : (
             <div className="flex h-52 items-center justify-center text-sm text-dash-subtle">

@@ -11,12 +11,13 @@ interface PriceChartPanelProps {
   seriesLabel: string;
   extraSeries?: ExtraSeriesEntry[];
   onWindowChange: (next: TimeWindow) => void;
+  independentScale?: boolean;
 }
 
-export default function PriceChartPanel({ rows, extent, window, unit, seriesLabel, extraSeries = [], onWindowChange }: PriceChartPanelProps) {
+export default function PriceChartPanel({ rows, extent, window, unit, seriesLabel, extraSeries = [], onWindowChange, independentScale = false }: PriceChartPanelProps) {
   return (
     <>
-      <PriceChart rows={rows} window={window} unit={unit} seriesLabel={seriesLabel} extraSeries={extraSeries} />
+      <PriceChart rows={rows} window={window} unit={unit} seriesLabel={seriesLabel} extraSeries={extraSeries} independentScale={independentScale} />
       {/* Legend */}
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
         <p className="flex items-center gap-1.5 text-caption text-dash-chart-line">
