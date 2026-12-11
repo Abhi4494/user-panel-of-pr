@@ -1,4 +1,6 @@
-import { apiFetch, assetUrl } from '@/lib/api';
+import { authFetch } from '@/features/auth/api/authFetch';
+import { UnauthorizedError } from '@/features/auth/api/UnauthorizedError';
+import { assetUrl } from '@/lib/api';
 import type { Category } from '@/features/catalog/types';
 
 const GENERIC_ERROR = 'Unable to load the categories right now.';
@@ -10,9 +12,10 @@ const GENERIC_ERROR = 'Unable to load the categories right now.';
 export async function getCategories(): Promise<Category[]> {
   let response: Response;
   try {
-    response = await apiFetch('/api/v1/user-panel/categories');
-  } catch {
-    throw new Error(GENERIC_ERROR);
+    response = await authFetch('/api/v1/user-panel/categories');
+  } catch (error) {
+    // An ended session sends the user to the login screen (useAsync); anything else is a plain load error.
+    throw error instanceof UnauthorizedError ? error : new Error(GENERIC_ERROR);
   }
   if (!response.ok) throw new Error(GENERIC_ERROR);
 

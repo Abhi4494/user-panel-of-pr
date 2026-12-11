@@ -5,7 +5,7 @@ const GENERIC_ERROR = 'Unable to reset the password right now. Please try again 
 
 /**
  * Asks the API to e-mail a reset link via `POST /api/v1/user-panel/forgot-password`. Resolves with the API's
- * confirmation, which is the same for unknown addresses (so it never reveals which e-mails are registered).
+ * confirmation; an unregistered or inactive e-mail rejects with the API's message.
  */
 export async function requestPasswordReset(email: string): Promise<string> {
   let response: Response;
@@ -21,5 +21,5 @@ export async function requestPasswordReset(email: string): Promise<string> {
 
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) throw new Error(readApiMessage(body) ?? GENERIC_ERROR);
-  return readApiMessage(body) ?? 'If this email is registered, a password reset link has been sent.';
+  return readApiMessage(body) ?? 'A password reset link has been sent to your email.';
 }
