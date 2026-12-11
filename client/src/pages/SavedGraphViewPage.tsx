@@ -11,6 +11,7 @@ import { AddSeriesDialog, type AddSeriesEntry } from '@/features/product-graph/c
 import { GraphUnavailableCard } from '@/features/product-graph/components/GraphUnavailableCard';
 import { NotSubscribedCard } from '@/features/product-graph/components/NotSubscribedCard';
 import { InsightsTabs } from '@/features/product-graph/components/InsightsTabs';
+import { savedGraphTabs } from '@/features/product-graph/lib/savedGraphTabs';
 import { PriceSummaryPanel } from '@/features/product-graph/components/PriceSummaryPanel';
 import { ProductGraphCard } from '@/features/product-graph/components/ProductGraphCard';
 import { useAsync } from '@/hooks/useAsync';
@@ -106,7 +107,7 @@ function SavedGraphView({ savedGraph }: { savedGraph: SavedGraph & { slug: strin
         )}
       </div>
 
-      {product.data ? <InsightsTabs tabs={product.data.insights.tabs} /> : <div aria-busy="true" className={`h-64 ${skeleton}`} />}
+      {product.data ? <InsightsTabs tabs={savedGraphTabs(product.data.insights.tabs)} /> : <div aria-busy="true" className={`h-64 ${skeleton}`} />}
 
       {saveOpen && product.data && <SaveGraphDialog graph={product.data.graph} info={product.data.info} extraSeries={extraSeries} onClose={() => setSaveOpen(false)} />}
       {addOpen && product.data && (

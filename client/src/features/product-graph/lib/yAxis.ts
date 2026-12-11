@@ -23,6 +23,17 @@ export function computeYAxis(min: number, max: number): YAxisScale {
   return { domain: [Math.max(0, Math.floor(rawLow / step) * step), Math.ceil(rawHigh / step) * step], step };
 }
 
+/**
+ * Tight y scale, as ApexCharts draws it on the .NET graph: just the visible min..max, snapped out to a round step
+ * (e.g. 83..113 -> 80..115 in steps of 5). Used where each series has its own scale (saved graphs / added series).
+ */
+export function computeTightYAxis(min: number, max: number): YAxisScale {
+  const spread = max - min;
+  if (spread <= 0) return computeYAxis(min, max);
+  const step = niceStep(spread, 6);
+  return { domain: [Math.floor(min / step) * step, Math.ceil(max / step) * step], step };
+}
+
 /** Round values from `low` to `high` every `step` (inclusive), free of floating-point dust. */
 export function ticksBetween(low: number, high: number, step: number): number[] {
   const ticks: number[] = [];

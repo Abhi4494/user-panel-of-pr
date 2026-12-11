@@ -42,15 +42,19 @@ const asRecord = (value: unknown): Record<string, unknown> => (typeof value === 
 const asText = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '');
 
 /** One text of `PriceTrendsOtherInfo` (an HTML string from the editor) -> plain paragraphs, one per list item / paragraph. */
+/** Every HTML entity (&rsquo;, &ndash;, &#8217;, &amp;, ...) -> its character; the text is already free of tags. */
+function decodeEntities(line: string): string {
+  if (!line.includes('&') || typeof DOMParser === 'undefined') return line.replace(/\u00a0/g, ' ');
+  const decoded = new DOMParser().parseFromString(`<!doctype html><body>${line}`, 'text/html').body.textContent ?? line;
+  return decoded.replace(/\u00a0/g, ' ');
+}
+
 function toBullets(value: unknown): string[] {
   return asText(value)
     .replace(/<\/(p|li|div|h\d)>|<br\s*\/?>/gi, '\n')
     .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&quot;/gi, '"')
     .split('\n')
+    .map(decodeEntities)
     .map((line) => line.trim())
     .filter(Boolean);
 }

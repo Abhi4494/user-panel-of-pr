@@ -1,4 +1,4 @@
-import { CalendarDays, Clock, MapPin } from 'lucide-react';
+import { CalendarDays, Clock, LoaderCircle, MapPin } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from '@/components/ui/Link';
 import { getCategories } from '@/features/catalog/api/getCategories';
@@ -8,7 +8,7 @@ import { ReportsPager } from '@/features/report-list/components/ReportsPager';
 import { getMyReports, isMyReportsKind, type MyReport, type MyReportsGroup, type MyReportsKind } from '@/features/my-reports/api/myReports';
 import { useAsync } from '@/hooks/useAsync';
 import { useTitleOverride } from '@/layouts/PageTitleContext';
-import { pcrUrl, reportUrl } from '@/lib/websiteUrl';
+import { PCR_LIST_URL, REPORTS_LIST_URL, pcrUrl, reportUrl } from '@/lib/websiteUrl';
 import type { RouteParams } from '@/routes/routeTypes';
 
 const PAGE_SIZE = 10;
@@ -19,8 +19,15 @@ const KIND_LABEL: Record<MyReportsKind, string> = {
   'strategy-reports': 'Strategy Reports',
 };
 
-/** Where "Buy More" / "Explore Reports" goes: the report lists inside the dashboard. */
+/** "Buy More" (purchases pages) goes to the report lists on the public website, like the old .NET panel. */
 const BUY_MORE: Record<MyReportsKind, string> = {
+  'industry-reports': REPORTS_LIST_URL,
+  'production-cost-reports': PCR_LIST_URL,
+  'strategy-reports': REPORTS_LIST_URL,
+};
+
+/** "Explore Reports" (subscriptions pages and the empty-list link) stays on the report lists inside the dashboard. */
+const EXPLORE: Record<MyReportsKind, string> = {
   'industry-reports': '/dashboard/loadallmrrreport',
   'production-cost-reports': '/dashboard/loadallpcrreport',
   'strategy-reports': '/dashboard/loadallmrrreport',
@@ -147,6 +154,9 @@ export function MyReportsPage({ params }: { params: RouteParams }) {
     [group, kind, page, search, effectiveCategory],
   );
   const list = useAsync(load, { pageLoader: 'first' });
+  // Busy while the user is still typing (the search waits 350 ms) or a request is running: show the loader, not old results
+  // or "no matching reports" from the previous search.
+  const busy = list.isLoading || searchText.trim() !== search;
 
   return (
     <div className="@container mx-auto flex max-w-285 flex-col gap-5">
@@ -154,10 +164,11 @@ export function MyReportsPage({ params }: { params: RouteParams }) {
         <div>
           <h2 className="text-lg font-semibold text-dash-outline">{heading}</h2>
           <p className="mt-1 text-sm text-dash-subtle" aria-live="polite">
-            {list.data ? `You have ${list.data.total} ${group === 'purchases' ? 'purchased' : 'subscribed'} report${list.data.total === 1 ? '' : 's'}` : ' '}
+            {/* Same wording as the old .NET panel: "You have 2 subscribed / Purchased Industry Reports". */}
+            {list.data ? `You have ${list.data.total} subscribed / Purchased ${KIND_LABEL[kind]}` : ' '}
           </p>
         </div>
-        <Link href={BUY_MORE[kind]} className={`inline-flex h-10 items-center rounded-lg bg-accent px-6 text-sm font-semibold text-white transition-colors hover:bg-accent-strong ${focus}`}>
+        <Link href={group === 'purchases' ? BUY_MORE[kind] : EXPLORE[kind]} className={`inline-flex h-10 items-center rounded-lg bg-accent px-6 text-sm font-semibold text-white transition-colors hover:bg-accent-strong ${focus}`}>
           {group === 'purchases' ? 'Buy More' : 'Explore Reports'}
         </Link>
       </section>
@@ -165,13 +176,19 @@ export function MyReportsPage({ params }: { params: RouteParams }) {
       <section aria-label="Filters" className={`${card} grid gap-4 p-5 @2xl:grid-cols-3`}>
         <label className="text-sm font-medium text-dash-ink">
           Search
-          <input
-            type="search"
-            value={searchText}
-            onChange={(event) => setSearchText(event.target.value)}
-            placeholder="Report title"
-            className={`mt-1 h-10 w-full rounded-md border border-dash-control-border bg-dash-surface px-3 text-sm font-normal text-dash-ink ${focus}`}
-          />
+          <span className="relative mt-1 block">
+            <input
+              type="search"
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
+              placeholder="Report title"
+              aria-busy={busy}
+              className={`h-10 w-full rounded-md border border-dash-control-border bg-dash-surface px-3 pr-14 text-sm font-normal text-dash-ink ${focus}`}
+            />
+            {busy && list.data && (
+              <LoaderCircle size={16} aria-hidden className="pointer-events-none absolute top-1/2 right-9 -translate-y-1/2 animate-spin text-dash-subtle motion-reduce:animate-none" />
+            )}
+          </span>
         </label>
         <label className="text-sm font-medium text-dash-ink">
           Category
@@ -217,7 +234,7 @@ export function MyReportsPage({ params }: { params: RouteParams }) {
         <p role="alert" className={`${card} p-8 text-center text-sm text-alert`}>
           We couldn&apos;t load your reports right now.
         </p>
-      ) : !list.data ? (
+      ) : !list.data || busy ? (
         <div aria-busy="true" aria-label="Loading reports" className="grid gap-5 @3xl:grid-cols-2">
           {[1, 2, 3, 4].map((n) => (
             <div key={n} className="h-52 animate-pulse rounded-xl bg-dash-surface shadow-dash-card motion-reduce:animate-none" />
@@ -228,7 +245,7 @@ export function MyReportsPage({ params }: { params: RouteParams }) {
           <p className="text-sm text-dash-ink">
             {search || effectiveCategory ? "We couldn't find any matching reports. Please try different filters." : `You have no ${group === 'purchases' ? 'purchased' : 'subscribed'} ${KIND_LABEL[kind].toLowerCase()} yet.`}
           </p>
-          <Link href={BUY_MORE[kind]} className="mt-3 inline-block text-sm font-semibold text-dash-outline hover:underline focus-visible:outline-2 focus-visible:outline-dash-accent">
+          <Link href={EXPLORE[kind]} className="mt-3 inline-block text-sm font-semibold text-dash-outline hover:underline focus-visible:outline-2 focus-visible:outline-dash-accent">
             Explore {KIND_LABEL[kind]}
           </Link>
         </div>

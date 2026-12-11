@@ -1,12 +1,16 @@
 import { AlignJustify, Eye, Trash2 } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Link } from '@/components/ui/Link';
+import { showToast } from '@/components/ui/Toaster';
 import { deleteSavedGraph } from '@/features/product-graph/api/deleteSavedGraph';
 import { getExtraSeriesData } from '@/features/product-graph/api/getExtraSeriesData';
 import { getSavedGraphs, type SavedGraph, type SavedGraphSeries } from '@/features/product-graph/api/getSavedGraphs';
 import { extraColor, PriceChart, type ExtraSeriesEntry } from '@/features/product-graph/components/PriceChart';
 import { extentOf, toChartRows } from '@/features/product-graph/lib/chartRows';
-import { windowForRange } from '@/features/product-graph/lib/priceWindow';
+import { downloadChartPng, downloadChartSvg } from '@/features/product-graph/lib/exportChart';
+import { downloadCsv } from '@/features/product-graph/lib/exportCsv';
+import { windowForRange, zoomWindow } from '@/features/product-graph/lib/priceWindow';
+import type { PricePoint } from '@/features/product-graph/types';
 import { useAsync } from '@/hooks/useAsync';
 
 const focus = 'focus-visible:outline-2 focus-visible:outline-dash-accent';
@@ -22,6 +26,14 @@ const currencyUnit = (currency: string | null | undefined, unit: string) =>
 const legendName = (s: SavedGraphSeries, unitLabel: string) =>
   `${s.productName ?? s.slug ?? ''}(${[s.locationName, s.locationData, unitLabel].filter(Boolean).join(', ')})`;
 
+/** One series as loaded for a card, used by the CSV download. */
+interface LoadedSeries {
+  label: string;
+  points: PricePoint[];
+}
+
+const MAX_ZOOM = 6; // each + halves the visible span
+
 /** Fetches all series in parallel and renders a compact multi-series chart preview. */
 function SavedGraphMiniChart({
   graphId,
@@ -30,6 +42,10 @@ function SavedGraphMiniChart({
   currency,
   unit,
   unitLabel,
+  zoom,
+  hidden,
+  chartRef,
+  onLoaded,
 }: {
   graphId: number;
   series: SavedGraphSeries[];
@@ -37,8 +53,16 @@ function SavedGraphMiniChart({
   currency: string;
   unit: string;
   unitLabel: string;
+  /** 0 = full range; every step zooms in 2x around the centre (the .NET + / − buttons). */
+  zoom: number;
+  /** Series switched off from the legend (0 = main series). */
+  hidden: number[];
+  chartRef: RefObject<HTMLDivElement>;
+  onLoaded: (series: LoadedSeries[]) => void;
 }) {
   const seriesKey = series.map((s) => `${s.slug}/${s.locationShortName}`).join(',');
+  // Bumped by the Retry button: gives `load` a new identity so useAsync fetches again.
+  const [attempt, setAttempt] = useState(0);
 
   const load = useCallback(async () => {
     const valid = series.filter((s) => s.slug && s.locationShortName);
@@ -49,7 +73,7 @@ function SavedGraphMiniChart({
     // Same rule as the .NET dashboard: forecast points only show when the graph has a single series.
     return valid.length > 1 ? all.map((pts) => pts.filter((p) => !p.forecast)) : all;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graphId, seriesKey, unitId, currency]);
+  }, [graphId, seriesKey, unitId, currency, attempt]);
 
   const dataAsync = useAsync(load, { pageLoader: false });
 
@@ -71,7 +95,12 @@ function SavedGraphMiniChart({
     }
     return { min, max };
   }, [rows, dataAsync.data]);
-  const window = useMemo(() => (extent ? windowForRange('All', extent) : null), [extent]);
+  const window = useMemo(() => {
+    if (!extent) return null;
+    let w = windowForRange('All', extent);
+    for (let i = 0; i < zoom; i++) w = zoomWindow(w, extent, 0.5);
+    return w;
+  }, [extent, zoom]);
 
   const validSeries = series.filter((s) => s.slug && s.locationShortName);
   const extraSeries = useMemo((): ExtraSeriesEntry[] => {
@@ -83,10 +112,26 @@ function SavedGraphMiniChart({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataAsync.data]);
 
+  // Hand the loaded series to the card for the CSV download.
+  useEffect(() => {
+    if (!dataAsync.data) return;
+    onLoaded(validSeries.map((s, i) => ({ label: legendName(s, unitLabel), points: dataAsync.data![i] ?? [] })));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataAsync.data]);
+
   if (dataAsync.error) {
+    // A server/proxy failure (e.g. "Request failed (500)" when the API was slow) can be retried; a 403 message is shown as is.
+    const serverError = /\((5\d\d)\)/.test(dataAsync.error.message);
     return (
-      <div className="flex h-52 items-center justify-center px-4 text-center text-xs text-dash-subtle">
-        {dataAsync.error.message}
+      <div className="flex h-52 flex-col items-center justify-center gap-3 px-4 text-center text-xs text-dash-subtle">
+        <p>{serverError ? 'This graph could not be loaded right now.' : dataAsync.error.message}</p>
+        <button
+          type="button"
+          onClick={() => setAttempt((n) => n + 1)}
+          className={`rounded-md border border-dash-control-border px-3 py-1.5 text-xs font-semibold text-dash-ink hover:bg-dash-hover ${focus}`}
+        >
+          Retry
+        </button>
       </div>
     );
   }
@@ -102,11 +147,78 @@ function SavedGraphMiniChart({
   }
 
   return (
-    <div className="h-72">
-      <PriceChart rows={rows} window={window} unit={unit} seriesLabel={validSeries[0] ? legendName(validSeries[0], unitLabel) : ''} extraSeries={extraSeries} independentScale />
+    <div ref={chartRef} className="h-72">
+      <PriceChart
+        rows={rows}
+        window={window}
+        unit={unit}
+        seriesLabel={validSeries[0] ? legendName(validSeries[0], unitLabel) : ''}
+        extraSeries={extraSeries}
+        independentScale
+        hiddenSeries={hidden}
+      />
     </div>
   );
 }
+
+/** The ☰ menu of the .NET chart: Download SVG / PNG / CSV. Closes on an outside click or Escape. */
+function ChartMenu({ disabled, onPick }: { disabled: boolean; onPick: (kind: 'svg' | 'png' | 'csv') => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  const item = `block w-full px-4 py-2 text-right text-sm text-dash-ink hover:bg-dash-hover ${focus}`;
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        aria-label="Chart menu"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+        className={`${iconButton} ${focus}`}
+      >
+        <AlignJustify size={12} aria-hidden />
+      </button>
+      {open && (
+        <div role="menu" className="absolute top-full right-0 z-30 mt-1 w-40 rounded-md border border-dash-hairline bg-dash-surface py-1 shadow-dash-card">
+          {(['svg', 'png', 'csv'] as const).map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              role="menuitem"
+              className={item}
+              onClick={() => {
+                setOpen(false);
+                onPick(kind);
+              }}
+            >
+              Download {kind.toUpperCase()}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const iconButton =
+  'inline-flex size-6 cursor-pointer items-center justify-center rounded border border-dash-control-border text-sm leading-none text-dash-subtle hover:bg-dash-hover hover:text-dash-ink disabled:cursor-not-allowed disabled:opacity-50';
 
 function GraphCard({
   graph,
@@ -118,6 +230,10 @@ function GraphCard({
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [zoom, setZoom] = useState(0);
+  const [hidden, setHidden] = useState<number[]>([]);
+  const [loaded, setLoaded] = useState<LoadedSeries[]>([]);
+  const chartRef = useRef<HTMLDivElement>(null);
 
   const href = `/dashboard/savedgraph/${graph.graphDashboardId}`;
 
@@ -127,6 +243,23 @@ function GraphCard({
   const subtitle = [unitLabel, graph.locationName].filter(Boolean).join(' | ');
   const validSeries = (graph.series ?? []).filter((s) => s.slug && s.locationShortName);
   const canPreview = validSeries.length > 0 && !!(graph.unitId && graph.currency);
+  const fileBase = (graph.productName || graph.title || 'graph').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'graph';
+
+  const toggle = (index: number) =>
+    setHidden((current) => (current.includes(index) ? current.filter((i) => i !== index) : [...current, index]));
+
+  async function download(kind: 'svg' | 'png' | 'csv') {
+    if (kind === 'csv') {
+      // One row per date, one column per series (like the ApexCharts CSV export).
+      const dates = [...new Set(loaded.flatMap((s) => s.points.map((p) => p.date)))].sort();
+      const byDate = loaded.map((s) => new Map(s.points.map((p) => [p.date, p.value])));
+      downloadCsv(`${fileBase}.csv`, [['Date', ...loaded.map((s) => s.label)], ...dates.map((d) => [d, ...byDate.map((m) => m.get(d) ?? '')])]);
+      return;
+    }
+    const container = chartRef.current;
+    const ok = container ? (kind === 'svg' ? downloadChartSvg(container, `${fileBase}.svg`) : await downloadChartPng(container, `${fileBase}.png`)) : false;
+    if (!ok) showToast('error', 'Could not download the chart. Please try again.');
+  }
 
   async function handleDelete() {
     setBusy(true);
@@ -142,7 +275,7 @@ function GraphCard({
   }
 
   return (
-    <article className="flex flex-col overflow-hidden rounded-xl bg-dash-surface shadow-dash-card">
+    <article className="flex flex-col overflow-visible rounded-xl bg-dash-surface shadow-dash-card">
 
       {/* ── Outer card header: graph title + action buttons ── */}
       <div className="flex items-center justify-between gap-3 px-5 py-4">
@@ -200,10 +333,10 @@ function GraphCard({
       {/* ── Inner chart panel (matches the .NET product chart panel) ── */}
       <div className="border-t border-dash-hairline">
 
-        {/* Inner product header: bold product name + cosmetic zoom controls */}
+        {/* Inner product header: product name + zoom in / zoom out / download menu (same as the .NET chart toolbar) */}
         <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-2">
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-dash-ink">
+            <p className="truncate text-base font-bold text-dash-ink">
               {graph.productName ?? '—'}
             </p>
             {subtitle && (
@@ -211,18 +344,17 @@ function GraphCard({
             )}
           </div>
 
-          {/* Cosmetic zoom / menu icons — same chrome as the full chart view */}
-          <div className="flex shrink-0 items-center gap-1 text-dash-subtle">
-            <span className="inline-flex size-6 items-center justify-center rounded border border-dash-control-border text-sm leading-none select-none">
-              +
-            </span>
-            <span className="inline-flex size-6 items-center justify-center rounded border border-dash-control-border text-sm leading-none select-none">
-              −
-            </span>
-            <span className="inline-flex size-6 items-center justify-center rounded border border-dash-control-border select-none">
-              <AlignJustify size={12} aria-hidden />
-            </span>
-          </div>
+          {canPreview && (
+            <div className="flex shrink-0 items-center gap-1">
+              <button type="button" aria-label="Zoom in" title="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z + 1))} className={`${iconButton} ${focus}`}>
+                +
+              </button>
+              <button type="button" aria-label="Zoom out" title="Zoom out" disabled={zoom === 0} onClick={() => setZoom((z) => Math.max(0, z - 1))} className={`${iconButton} ${focus}`}>
+                −
+              </button>
+              <ChartMenu disabled={!loaded.length} onPick={download} />
+            </div>
+          )}
         </div>
 
         {/* Chart */}
@@ -235,6 +367,10 @@ function GraphCard({
               currency={graph.currency!}
               unit={unitName || graph.unitId || ''}
               unitLabel={unitLabel}
+              zoom={zoom}
+              hidden={hidden}
+              chartRef={chartRef}
+              onLoaded={setLoaded}
             />
           ) : (
             <div className="flex h-52 items-center justify-center text-sm text-dash-subtle">
@@ -244,24 +380,30 @@ function GraphCard({
         </div>
       </div>
 
-      {/* ── Legend ── */}
+      {/* ── Legend: click a name to show / hide its line (as in .NET) ── */}
       {canPreview && validSeries.length > 0 && (
-        <div className="flex flex-col gap-1 border-t border-dash-hairline px-5 py-3">
-          {validSeries.map((s, i) => (
-            <div key={i} className="flex items-center gap-1.5 text-xs text-dash-subtle">
-              <span
-                className="flex-shrink-0 text-sm"
-                style={{ color: i === 0 ? 'var(--dash-chart-line)' : extraColor(i - 1) }}
+        <div className="flex flex-col items-start gap-1.5 border-t border-dash-hairline px-5 py-3">
+          {validSeries.map((s, i) => {
+            const off = hidden.includes(i);
+            return (
+              <button
+                key={i}
+                type="button"
+                aria-pressed={!off}
+                title={off ? 'Show this series' : 'Hide this series'}
+                onClick={() => toggle(i)}
+                className={`flex max-w-full cursor-pointer items-center gap-2 rounded text-left text-sm text-dash-ink transition-opacity hover:underline ${off ? 'opacity-40' : ''} ${focus}`}
               >
-                ●
-              </span>
-              <span className="truncate">
+                <span
+                  aria-hidden
+                  className="size-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: i === 0 ? 'var(--dash-chart-line)' : extraColor(i - 1) }}
+                />
                 {/* Same format as the .NET legend: Product(Country, LocationData, CUR/Unit) */}
-                {s.productName ?? s.slug ?? ''}
-                {`(${[s.locationName, s.locationData, unitLabel].filter(Boolean).join(', ')})`}
-              </span>
-            </div>
-          ))}
+                <span className="truncate">{legendName(s, unitLabel)}</span>
+              </button>
+            );
+          })}
         </div>
       )}
 

@@ -27,8 +27,20 @@ const RANGE_SPAN_DAYS: Record<Exclude<RangeId, 'All'>, number> = {
 /** Smallest window the user can zoom/drag to (30 days). */
 export const MIN_SPAN = 30 * DAY_MS;
 
-export function windowForRange(range: RangeId, extent: Extent): TimeWindow {
+/** Year buttons, as in the .NET graph (graph.js: `zoomX(today - N years, today)`): exactly N calendar years ending today. */
+const RANGE_YEARS: Partial<Record<RangeId, number>> = { '1Y': 1, '2Y': 2, '5Y': 5, '10Y': 10 };
+
+export function windowForRange(range: RangeId, extent: Extent, now: number = Date.now()): TimeWindow {
   if (range === 'All') return { from: extent.min, to: extent.max };
+  const years = RANGE_YEARS[range];
+  if (years) {
+    const start = new Date(now);
+    start.setFullYear(start.getFullYear() - years);
+    // Stay inside the data: a series that ends before today stops at its last point (no empty space after it).
+    const to = Math.min(now, extent.max);
+    const from = Math.max(start.getTime(), extent.min);
+    if (to - from >= DAY_MS) return { from, to };
+  }
   return clampWindow({ from: extent.max - RANGE_SPAN_DAYS[range] * DAY_MS, to: extent.max }, extent);
 }
 

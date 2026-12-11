@@ -52,7 +52,13 @@ export interface ProductGraph {
   filters: ChartFilters & { unitName: string };
 }
 
-export type InsightTabId = 'drivers' | 'supply' | 'top-players' | 'applications' | 'insights' | 'production-cost-reports';
+export type InsightTabId =
+  | 'drivers'
+  | 'supply'
+  | 'top-players'
+  | 'applications'
+  | 'insights'
+  | 'production-cost-reports';
 
 /** A link in a tab's list (an article, a production cost report): title, optional short text and picture, and where it opens. */
 export interface InsightLink {

@@ -17,3 +17,9 @@ export const NEWS_LIST_URL = `${site}/news-and-articles`;
 
 /** A news article's page on the public website: `{site}/news-and-articles/{url}`. */
 export const newsUrl = (url: string) => `${site}/news-and-articles/${url}`;
+
+/** The industry report list on the public website: `{site}/reports`. */
+export const REPORTS_LIST_URL = `${site}/reports`;
+
+/** The production cost report list on the public website: `{site}/cost-analysis`. */
+export const PCR_LIST_URL = `${site}/cost-analysis`;

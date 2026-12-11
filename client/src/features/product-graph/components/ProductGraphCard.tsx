@@ -1,11 +1,13 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { ChartActions } from '@/features/product-graph/components/ChartActions';
-import { ChartHeader } from '@/features/product-graph/components/ChartHeader';
+import { ChartHeader, type ChartDownloadKind } from '@/features/product-graph/components/ChartHeader';
 import { RangeButtons } from '@/features/product-graph/components/RangeButtons';
 import { extentOf, toChartRows } from '@/features/product-graph/lib/chartRows';
 import { downloadCsv } from '@/features/product-graph/lib/exportCsv';
 import { exportGraph } from '@/features/product-graph/api/exportGraph';
+import { downloadChartPng, downloadChartSvg } from '@/features/product-graph/lib/exportChart';
+import { showToast } from '@/components/ui/Toaster';
 import { zoomWindow, windowForRange, type RangeId, type TimeWindow } from '@/features/product-graph/lib/priceWindow';
 import type { ExtraSeriesEntry } from '@/features/product-graph/components/PriceChart';
 import type { ProductGraph, ProductInfo } from '@/features/product-graph/types';
@@ -73,6 +75,32 @@ export function ProductGraphCard({
     if (extraSeries.length > 0) setActive('All');
   }, [extraSeries.length]);
   const [downloading, setDownloading] = useState(false);
+  // Legend toggles (0 = main series, n = extra series n) and the chart element for the ☰ menu downloads.
+  const [hidden, setHidden] = useState<number[]>([]);
+  const chartRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setHidden((current) => current.filter((i) => i <= shownExtras.length));
+  }, [shownExtras.length]);
+  const toggleSeries = (index: number) =>
+    setHidden((current) => (current.includes(index) ? current.filter((i) => i !== index) : [...current, index]));
+
+  async function downloadChart(kind: ChartDownloadKind) {
+    const fileBase = `${graph.slug || 'graph'}-price-trend`;
+    if (kind === 'csv') {
+      // One row per date, one column per series (like the ApexCharts CSV export).
+      const all = [
+        { label: graph.seriesLabel, points: hasExtras ? graph.series.filter((p) => !p.forecast) : graph.series },
+        ...shownExtras.map((s) => ({ label: s.label, points: s.points })),
+      ];
+      const dates = [...new Set(all.flatMap((s) => s.points.map((p) => p.date)))].sort();
+      const byDate = all.map((s) => new Map(s.points.map((p) => [p.date, p.value])));
+      downloadCsv(`${fileBase}.csv`, [['Date', ...all.map((s) => s.label)], ...dates.map((d) => [d, ...byDate.map((m) => m.get(d) ?? '')])]);
+      return;
+    }
+    const container = chartRef.current;
+    const ok = container ? (kind === 'svg' ? downloadChartSvg(container, `${fileBase}.svg`) : await downloadChartPng(container, `${fileBase}.png`)) : false;
+    if (!ok) showToast('error', 'Could not download the chart. Please try again.');
+  }
 
   const selectRange = (range: RangeId) => {
     setActive(range);
@@ -121,6 +149,7 @@ export function ProductGraphCard({
           subtitle={graph.subtitle}
           onZoomIn={() => customWindow((current) => zoomWindow(current, extent, 0.5))}
           onZoomOut={() => customWindow((current) => zoomWindow(current, extent, 2))}
+          onDownload={downloadChart}
         />
       </div>
 
@@ -136,7 +165,7 @@ export function ProductGraphCard({
           }
         >
           <Suspense fallback={<div aria-busy="true" className="h-104 animate-pulse rounded-lg bg-dash-hover motion-reduce:animate-none" />}>
-            <PriceChartPanel independentScale={multi} rows={rows} extent={extent} window={window} unit={graph.latest.unit} seriesLabel={graph.seriesLabel} extraSeries={shownExtras} onWindowChange={customWindow} />
+            <PriceChartPanel independentScale={multi} rows={rows} extent={extent} window={window} unit={graph.latest.unit} seriesLabel={graph.seriesLabel} extraSeries={shownExtras} onWindowChange={customWindow} hiddenSeries={hidden} onToggleSeries={toggleSeries} chartRef={chartRef} />
           </Suspense>
         </ErrorBoundary>
       </div>
