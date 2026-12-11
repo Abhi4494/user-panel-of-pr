@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipProps } from 'recharts';
 import { formatDate, formatPrice } from '@/features/product-graph/lib/format';
 import type { ChartRow } from '@/features/product-graph/lib/chartRows';
@@ -121,9 +121,11 @@ function NetTooltip({ row, seriesLabel, extraLabels, hidden = [] }: { row: Recor
   );
 }
 
-function PriceTooltip({ active, payload, unit, seriesLabel, extraLabels, netStyle = false, hidden }: TooltipProps<number, string> & { unit: string; seriesLabel: string; extraLabels: string[]; netStyle?: boolean; hidden?: number[] }) {
-  const row = payload?.[0]?.payload as Record<string, unknown> | undefined;
-  if (!active || !row) return null;
+function PriceTooltip({ active, payload, unit, seriesLabel, extraLabels, netStyle = false, hidden, fill }: TooltipProps<number, string> & { unit: string; seriesLabel: string; extraLabels: string[]; netStyle?: boolean; hidden?: number[]; fill: (row: Record<string, unknown>) => Record<string, unknown> }) {
+  const hovered = payload?.[0]?.payload as Record<string, unknown> | undefined;
+  if (!active || !hovered) return null;
+  // Series do not share dates: show every series' nearest value at the hovered date, not just the ones that have a point on it.
+  const row = fill(hovered);
   if (netStyle) return <NetTooltip row={row} seriesLabel={seriesLabel} extraLabels={extraLabels} hidden={hidden} />;
   const t = row.t as number;
   const all = row.all as number;
@@ -151,6 +153,48 @@ export function PriceChart({ rows, window, unit, seriesLabel = '', extraSeries =
   }, [window.from, window.to, width]);
 
   // Merge extra series data into the primary rows by timestamp for Recharts
+  // Per series, its points sorted by date, so the tooltip can read the value nearest to the hovered date for every line.
+  const seriesPoints = useMemo(() => {
+    const main = rows
+      .map((r) => ({ t: r.t, v: (r.value ?? r.forecast) as number | undefined, forecast: r.value == null }))
+      .filter((p): p is { t: number; v: number; forecast: boolean } => p.v != null)
+      .sort((a, b) => a.t - b.t);
+    const extras = extraSeries.map((s) =>
+      s.points
+        .map((p) => ({ t: Date.parse(p.date), v: p.value, forecast: !!p.forecast }))
+        .filter((p) => Number.isFinite(p.t) && Number.isFinite(p.v))
+        .sort((a, b) => a.t - b.t),
+    );
+    return [main, ...extras];
+  }, [rows, extraSeries]);
+
+  const fillRow = useCallback(
+    (row: Record<string, unknown>): Record<string, unknown> => {
+      const t = row.t as number;
+      const out: Record<string, unknown> = { ...row };
+      seriesPoints.forEach((points, index) => {
+        const valueKey = index === 0 ? 'value' : `v${index}`;
+        const forecastKey = index === 0 ? 'forecast' : `f${index}`;
+        if (out[valueKey] != null || out[forecastKey] != null || !points.length) return;
+        // Only inside the series' own date range (a series that has ended or not begun shows nothing there).
+        if (t < points[0].t || t > points[points.length - 1].t) return;
+        let lo = 0;
+        let hi = points.length - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (points[mid].t < t) lo = mid + 1;
+          else hi = mid;
+        }
+        const after = points[lo];
+        const before = points[Math.max(0, lo - 1)];
+        const nearest = Math.abs(after.t - t) < Math.abs(t - before.t) ? after : before;
+        out[nearest.forecast ? forecastKey : valueKey] = nearest.v;
+      });
+      return out;
+    },
+    [seriesPoints],
+  );
+
   const mergedData = useMemo((): Record<string, unknown>[] => {
     if (!extraSeries.length) return rows as unknown as Record<string, unknown>[];
 
@@ -302,7 +346,7 @@ export function PriceChart({ rows, window, unit, seriesLabel = '', extraSeries =
             tickFormatter={formatPrice}
             tick={{ fontSize: 10, fill: 'var(--dash-chart-axis)' }}
           />
-          <Tooltip offset={16} allowEscapeViewBox={{ x: false, y: true }} wrapperStyle={{ pointerEvents: 'none', zIndex: 20 }} content={<PriceTooltip unit={unit} seriesLabel={seriesLabel} extraLabels={extraSeries.map((s) => s.label)} netStyle={independentScale} hidden={hiddenSeries} />} cursor={{ stroke: 'var(--dash-chart-axis)', strokeDasharray: '3 3' }} isAnimationActive={false} />
+          <Tooltip offset={16} allowEscapeViewBox={{ x: false, y: true }} wrapperStyle={{ pointerEvents: 'none', zIndex: 20 }} content={<PriceTooltip unit={unit} seriesLabel={seriesLabel} extraLabels={extraSeries.map((s) => s.label)} netStyle={independentScale} hidden={hiddenSeries} fill={fillRow} />} cursor={{ stroke: 'var(--dash-chart-axis)', strokeDasharray: '3 3' }} isAnimationActive={false} />
           {independentScale && extraSeries.map((_, idx) => (
             <YAxis key={`y${idx + 1}`} yAxisId={`e${idx + 1}`} hide domain={extraScales[idx]?.domain} allowDataOverflow />
           ))}
