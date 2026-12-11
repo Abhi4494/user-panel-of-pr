@@ -1,11 +1,12 @@
 // Library, MessageSquare and Cpu are the icons of the hidden Library / Forums / Cost Models items below.
-import { Activity, BookOpen, ChartColumn, CircleHelp, House, Lock, PanelsTopLeft, Search, Settings, User } from 'lucide-react';
+import { Activity, BookOpen, ChartColumn, CircleHelp, House, Lock, PanelsTopLeft, Search, User } from 'lucide-react';
 import type { MenuSection, RailItem, UserMenuItem } from '@/features/dashboard/types';
 
 /** Rows of the account popover opened from the avatar (hrefs are placeholders until those screens exist). */
 export const userMenuItems: UserMenuItem[] = [
   { id: 'help', label: 'Help Center', href: '/dashboard/helpcenter', icon: CircleHelp },
-  { id: 'settings', label: 'Settings', href: '/dashboard/settings', icon: Settings },
+  // Hidden: company details are now part of the Profile form. To bring Settings back, uncomment this and re-add the Settings icon import.
+  // { id: 'settings', label: 'Settings', href: '/dashboard/settings', icon: Settings },
   { id: 'password', label: 'Change Password', href: '/dashboard/change-password', icon: Lock },
   { id: 'profile', label: 'Profile', href: '/dashboard/profile', icon: User, description: 'View your profile' },
   { id: 'subscription', label: 'Manage Subscription', href: '/dashboard/managesubscription', icon: PanelsTopLeft, description: 'Request for products' },
@@ -18,7 +19,7 @@ export const userMenuItems: UserMenuItem[] = [
  */
 export const railItems: RailItem[] = [
   { id: 'home', label: 'Home', menuTitle: 'Dashboard', href: '/dashboard/index', pathPrefixes: ['/dashboard/my-dashboard', '/dashboard/my-alerts'], icon: House },
-  { id: 'price-trends', label: 'Price Trends', href: '/dashboard/pricetrend', pathPrefixes: ['/price-trend-dashboard', '/dashboard/saved-graphs'], icon: Activity },
+  { id: 'price-trends', label: 'Price Trends', href: '/dashboard/pricetrend', pathPrefixes: ['/price-trend-dashboard'], icon: Activity },
   {
     id: 'production-cost',
     label: 'Production Cost Report',
@@ -62,7 +63,7 @@ const menus: Record<string, MenuSection[]> = {
     { title: 'My Purchases', links: reportKinds.map(({ label, slug }) => ({ label, href: `/dashboard/purchases/${slug}` })) },
     { title: 'My Subscriptions', links: reportKinds.map(({ label, slug }) => ({ label, href: `/dashboard/subscriptions/${slug}` })) },
   ],
-  'price-trends': [{ links: [{ label: 'Price Trends Dashboard', href: '/dashboard/pricetrend' }, { label: 'Graph Library', href: '/dashboard/saved-graphs' }] }],
+  'price-trends': [{ links: [{ label: 'Price Trends Dashboard', href: '/dashboard/pricetrend' }] }],
   'production-cost': [{ links: [{ label: 'PCR Dashboard', href: '/dashboard/pcrdashboard' }] }],
   reports: [], // production's "Reports" menu panel has a header only, no links
   forums: [{ links: [{ label: 'Discussion Forums', href: '/dashboard/discussionforum' }] }],

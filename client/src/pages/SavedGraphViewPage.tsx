@@ -83,7 +83,7 @@ function SavedGraphView({ savedGraph }: { savedGraph: SavedGraph & { slug: strin
     return (
       <div role="alert" className="mx-auto max-w-280 rounded-xl bg-dash-surface p-8 text-center shadow-dash-card">
         <p className="text-sm text-dash-ink">We couldn&apos;t load this graph right now.</p>
-        <Link href="/dashboard/saved-graphs" className={backLink}>Back to Graph Library</Link>
+        <Link href="/dashboard/my-dashboard" className={backLink}>Back to My Dashboard</Link>
       </div>
     );
   }
@@ -142,7 +142,7 @@ export function SavedGraphViewPage({ params }: { params: RouteParams }) {
     return (
       <div className="mx-auto max-w-280 rounded-xl bg-dash-surface p-8 text-center shadow-dash-card">
         <p className="text-sm text-dash-ink">We couldn&apos;t load this graph right now.</p>
-        <Link href="/dashboard/saved-graphs" className={backLink}>Back to Graph Library</Link>
+        <Link href="/dashboard/my-dashboard" className={backLink}>Back to My Dashboard</Link>
       </div>
     );
   }
@@ -164,7 +164,7 @@ export function SavedGraphViewPage({ params }: { params: RouteParams }) {
     return (
       <div className="mx-auto max-w-280 rounded-xl bg-dash-surface p-8 text-center shadow-dash-card">
         <p className="text-sm text-dash-ink">Graph not found.</p>
-        <Link href="/dashboard/saved-graphs" className={backLink}>Back to Graph Library</Link>
+        <Link href="/dashboard/my-dashboard" className={backLink}>Back to My Dashboard</Link>
       </div>
     );
   }

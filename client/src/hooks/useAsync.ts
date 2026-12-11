@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { UnauthorizedError } from '@/features/auth/api/UnauthorizedError';
 import { beginPendingLoad } from '@/hooks/pendingLoads';
+import { navigate } from '@/router';
 
 export interface AsyncState<T> {
   data: T | undefined;
@@ -36,6 +38,8 @@ export function useAsync<T>(load: () => Promise<T>, { pageLoader = true }: UseAs
         finish();
       },
       (error: unknown) => {
+        // The session has ended (and could not be renewed): send the user to the login screen instead of an error message.
+        if (error instanceof UnauthorizedError) navigate('/account/login');
         if (!cancelled) {
           setState({ data: undefined, error: error instanceof Error ? error : new Error('Request failed'), isLoading: false });
         }

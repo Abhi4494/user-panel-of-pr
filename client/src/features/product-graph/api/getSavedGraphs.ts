@@ -1,4 +1,4 @@
-import { apiFetch } from '@/lib/api';
+import { authFetch } from '@/features/auth/api/authFetch';
 
 export interface SavedGraphSeries {
   slug: string | null;
@@ -26,7 +26,7 @@ export interface SavedGraph {
 }
 
 export async function getSavedGraphs(): Promise<SavedGraph[]> {
-  const response = await apiFetch('/api/v1/user-panel/my-saved-graphs');
+  const response = await authFetch('/api/v1/user-panel/my-saved-graphs');
   const body = await response.json().catch(() => null);
   // A failed request must surface as an error, not as an empty library.
   if (!response.ok || !Array.isArray(body?.data)) throw new Error('Could not load saved graphs');

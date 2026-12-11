@@ -11,10 +11,11 @@ import { updateProfile } from '@/features/profile/api/updateProfile';
 import type { Profile, ProfileChanges } from '@/features/profile/types';
 import { navigate } from '@/router';
 
-type TextKey = 'name' | 'email' | 'mobileNumber' | 'landline' | 'bio';
+type TextKey = 'name' | 'email' | 'mobileNumber' | 'landline' | 'bio' | 'companyName' | 'jobTitle' | 'country';
 type Errors = Partial<Record<TextKey, string>>;
 
-const TEXT_KEYS: readonly TextKey[] = ['name', 'email', 'mobileNumber', 'landline', 'bio'];
+const TEXT_KEYS: readonly TextKey[] = ['name', 'email', 'mobileNumber', 'landline', 'bio', 'companyName', 'jobTitle', 'country'];
+const MAX_COMPANY_FIELD = 255;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const MAX_BIO_LENGTH = 2000;
@@ -35,6 +36,10 @@ function validate(key: TextKey, values: Record<TextKey, string>): string | undef
       return value === '' || PHONE_PATTERN.test(value.replace(/[\s\-().]/g, '')) ? undefined : phoneMessage;
     case 'bio':
       return value.length > MAX_BIO_LENGTH ? `Bio must be ${MAX_BIO_LENGTH} characters or fewer.` : undefined;
+    case 'companyName':
+    case 'jobTitle':
+    case 'country':
+      return value.length > MAX_COMPANY_FIELD ? `Must be ${MAX_COMPANY_FIELD} characters or fewer.` : undefined;
   }
 }
 
@@ -45,10 +50,13 @@ function toValues(profile: Profile): Record<TextKey, string> {
     mobileNumber: profile.mobileNumber,
     landline: profile.landline,
     bio: profile.bio,
+    companyName: profile.companyName,
+    jobTitle: profile.jobTitle,
+    country: profile.country,
   };
 }
 
-/** View and edit the six profile fields (photo, name, email, mobile, landline, bio). */
+/** One form for the personal profile (photo, name, email, mobile, landline, bio) and the company details (company, job title, country). */
 export function ProfileForm({ profile: initial }: { profile: Profile }) {
   const { reload } = useCurrentUser();
   const [saved, setSaved] = useState(initial);
@@ -160,6 +168,7 @@ export function ProfileForm({ profile: initial }: { profile: Profile }) {
         </div>
       </div>
 
+      <h2 className="-mb-2 text-sm font-semibold text-dash-ink">Personal details</h2>
       <div className="grid grid-cols-1 gap-x-4 gap-y-5 md:grid-cols-2">
         <TextField {...field('name')} label="Name" placeholder="John Doe" autoComplete="name" required />
         <TextField {...field('email')} type="email" label="Email" placeholder="you@company.com" autoComplete="email" required />
@@ -193,6 +202,13 @@ export function ProfileForm({ profile: initial }: { profile: Profile }) {
             {bioError}
           </FieldError>
         </div>
+      </div>
+
+      <h2 className="-mb-2 border-t border-dash-hairline pt-5 text-sm font-semibold text-dash-ink">Company details</h2>
+      <div className="grid grid-cols-1 gap-x-4 gap-y-5 md:grid-cols-2">
+        <TextField {...field('companyName')} label="Company Name" placeholder="Company name" autoComplete="organization" />
+        <TextField {...field('jobTitle')} label="Job Title" placeholder="Job title" autoComplete="organization-title" />
+        <TextField {...field('country')} label="Country" placeholder="Country" autoComplete="country-name" />
       </div>
 
       <div>

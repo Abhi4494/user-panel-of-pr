@@ -1,4 +1,5 @@
-import { apiFetch } from '@/lib/api';
+import { authFetch } from '@/features/auth/api/authFetch';
+import { UnauthorizedError } from '@/features/auth/api/UnauthorizedError';
 
 /** A failed API call that got an answer: the HTTP status and the API's own message (if any). */
 export class ApiError extends Error {
@@ -17,9 +18,9 @@ export class ApiError extends Error {
 export async function getApiData(path: string, message: string, init?: RequestInit): Promise<Record<string, unknown>> {
   let response: Response;
   try {
-    response = await apiFetch(path, init);
-  } catch {
-    throw new Error(message);
+    response = await authFetch(path, init);
+  } catch (error) {
+    throw error instanceof UnauthorizedError ? error : new Error(message);
   }
   const body: unknown = await response.json().catch(() => null);
   const record = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
@@ -44,9 +45,9 @@ export const records = (value: unknown): Record<string, unknown>[] =>
 export async function postApi(path: string, body: Record<string, unknown>, message: string): Promise<void> {
   let response: Response;
   try {
-    response = await apiFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  } catch {
-    throw new Error(message);
+    response = await authFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } catch (error) {
+    throw error instanceof UnauthorizedError ? error : new Error(message);
   }
   const answer: unknown = await response.json().catch(() => null);
   const record = typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>) : {};

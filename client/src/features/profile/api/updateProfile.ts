@@ -24,6 +24,9 @@ export async function updateProfile(changes: ProfileChanges): Promise<UpdateProf
   if (changes.landline !== undefined) form.append('Landline', changes.landline);
   if (changes.email !== undefined) form.append('Email', changes.email);
   if (changes.bio !== undefined) form.append('Bio', changes.bio);
+  if (changes.companyName !== undefined) form.append('CompanyName', changes.companyName);
+  if (changes.jobTitle !== undefined) form.append('JobTitle', changes.jobTitle);
+  if (changes.country !== undefined) form.append('Country', changes.country);
   if (changes.image) form.append('Image', changes.image);
 
   let response: Response;

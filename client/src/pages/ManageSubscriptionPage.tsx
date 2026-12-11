@@ -192,9 +192,16 @@ function SubscribedList() {
 
 /** "Pending Requests" tab: every request the user raised, with its status. */
 function RequestsList({ version }: { version: number }) {
+  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
+  const [page, setPage] = useState(1);
   // `version` only changes the identity of `load`, so a new request shows up without leaving the page.
-  const load = useCallback(() => getMySubscriptionRequests(), [version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const load = useCallback(() => getMySubscriptionRequests(page, pageSize), [version, page, pageSize]); // eslint-disable-line react-hooks/exhaustive-deps
   const requests = useAsync(load, { pageLoader: false });
+
+  // A new request is added at the top: go back to the first page to show it.
+  useEffect(() => {
+    setPage(1);
+  }, [version]);
 
   if (requests.error) {
     return (
@@ -206,11 +213,30 @@ function RequestsList({ version }: { version: number }) {
   if (!requests.data) {
     return <div aria-busy="true" aria-label="Loading requests" className="h-32 animate-pulse rounded-lg bg-dash-hover motion-reduce:animate-none" />;
   }
-  if (requests.data.length === 0) {
+  if (requests.data.total === 0) {
     return <p className="py-10 text-center text-sm text-dash-subtle">You have not raised any subscription requests yet.</p>;
   }
   return (
-    <div className="overflow-x-auto">
+    <div>
+      <label className="mb-2 flex items-center gap-2 text-sm text-dash-subtle">
+        Show
+        <select
+          value={pageSize}
+          onChange={(event) => {
+            setPageSize(Number(event.target.value));
+            setPage(1);
+          }}
+          className={`h-9 rounded-md border border-dash-control-border bg-dash-surface px-2 text-dash-ink ${focus}`}
+        >
+          {PAGE_SIZES.map((size) => (
+            <option key={size} value={size}>
+              {size}
+            </option>
+          ))}
+        </select>
+        entries
+      </label>
+      <div className="overflow-x-auto" aria-busy={requests.isLoading}>
       <table className="w-full min-w-120 border-separate border-spacing-y-2 text-left text-sm">
         <thead className="text-xs font-semibold tracking-wide text-dash-subtle uppercase">
           <tr>
@@ -220,7 +246,7 @@ function RequestsList({ version }: { version: number }) {
           </tr>
         </thead>
         <tbody>
-          {requests.data.map((request) => (
+          {requests.data.items.map((request) => (
             <tr key={request.id} className="bg-dash-surface shadow-dash-card *:first:rounded-l-lg *:last:rounded-r-lg">
               <td className="px-4 py-3 whitespace-pre-line text-dash-ink">{request.message}</td>
               <td className="px-4 py-3">
@@ -231,6 +257,8 @@ function RequestsList({ version }: { version: number }) {
           ))}
         </tbody>
       </table>
+      </div>
+      <ReportsPager page={page} pageSize={pageSize} total={requests.data.total} onPageChange={setPage} />
     </div>
   );
 }

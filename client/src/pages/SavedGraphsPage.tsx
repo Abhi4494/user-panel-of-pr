@@ -270,7 +270,7 @@ function GraphCard({
   );
 }
 
-/** `/dashboard/saved-graphs` — lists all saved graphs with preview charts, view + delete. */
+/** `/dashboard/my-dashboard` — lists all saved graphs with preview charts, view + delete. */
 export function SavedGraphsPage() {
   const graphs = useAsync(getSavedGraphs);
   const [deleted, setDeleted] = useState<number[]>([]);

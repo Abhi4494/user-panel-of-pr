@@ -62,10 +62,15 @@ export async function getMySubscriptions(page: number, limit: number, search: st
   return { items, total: Number(data.total) || 0 };
 }
 
-/** `GET /manage-subscription/requests`: every request the user raised, newest first. */
-export async function getMySubscriptionRequests(): Promise<SubscriptionRequestRow[]> {
-  const data = await getApiData(`${BASE}/requests`, 'Unable to load your requests right now.');
-  return records(data.items)
+export interface SubscriptionRequestPage {
+  items: SubscriptionRequestRow[];
+  total: number;
+}
+
+/** `GET /manage-subscription/requests?page&limit`: one page of the requests the user raised, newest first. */
+export async function getMySubscriptionRequests(page: number, limit: number): Promise<SubscriptionRequestPage> {
+  const data = await getApiData(`${BASE}/requests?page=${page}&limit=${limit}`, 'Unable to load your requests right now.');
+  const items = records(data.items)
     .map((row) => ({
       id: String(row.id ?? ''),
       message: text(row, 'message'),
@@ -73,6 +78,7 @@ export async function getMySubscriptionRequests(): Promise<SubscriptionRequestRo
       createdDate: text(row, 'createdDate'),
     }))
     .filter((row) => row.id);
+  return { items, total: Number(data.total) || items.length };
 }
 
 export interface ProductOption {

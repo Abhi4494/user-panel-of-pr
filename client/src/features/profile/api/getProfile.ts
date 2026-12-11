@@ -33,6 +33,9 @@ export function parseProfile(data: unknown): Profile | null {
     mobileNumber: text('MobileNumber'),
     landline: text('Landline'),
     bio: text('Bio').trim(),
+    companyName: text('CompanyName'),
+    jobTitle: text('JobTitle'),
+    country: text('Country'),
     imageUrl: profileImageUrl(record.Image),
   };
 }

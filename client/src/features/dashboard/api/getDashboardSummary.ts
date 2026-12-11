@@ -1,5 +1,6 @@
 import type { DashboardSummary } from '@/features/dashboard/types';
-import { apiFetch } from '@/lib/api';
+import { authFetch } from '@/features/auth/api/authFetch';
+import { UnauthorizedError } from '@/features/auth/api/UnauthorizedError';
 
 const GENERIC_ERROR = 'Unable to load the dashboard right now.';
 
@@ -10,9 +11,9 @@ const GENERIC_ERROR = 'Unable to load the dashboard right now.';
 export async function getDashboardSummary(): Promise<DashboardSummary> {
   let response: Response;
   try {
-    response = await apiFetch('/api/v1/user-panel/dashboard');
-  } catch {
-    throw new Error(GENERIC_ERROR);
+    response = await authFetch('/api/v1/user-panel/dashboard');
+  } catch (error) {
+    throw error instanceof UnauthorizedError ? error : new Error(GENERIC_ERROR);
   }
   if (!response.ok) throw new Error(GENERIC_ERROR);
 

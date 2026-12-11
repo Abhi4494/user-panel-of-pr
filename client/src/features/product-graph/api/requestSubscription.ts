@@ -1,4 +1,5 @@
-import { apiFetch } from '@/lib/api';
+import { authFetch } from '@/features/auth/api/authFetch';
+import { UnauthorizedError } from '@/features/auth/api/UnauthorizedError';
 
 const ERROR = 'We could not send your request right now. Please try again.';
 
@@ -13,7 +14,7 @@ export async function getRequestStatus(productId: number, locationId?: number): 
   const params = new URLSearchParams({ productId: String(productId) });
   if (locationId) params.set('locationId', String(locationId));
   try {
-    const response = await apiFetch(`/api/v1/user-panel/request-subscription/status?${params.toString()}`);
+    const response = await authFetch(`/api/v1/user-panel/request-subscription/status?${params.toString()}`);
     const body: unknown = await response.json().catch(() => null);
     const data = (typeof body === 'object' && body !== null ? (body as Record<string, unknown>).data : null) as Record<string, unknown> | null;
     if (!response.ok || !data) return { isOpen: false, statusLabel: null };
@@ -27,13 +28,13 @@ export async function getRequestStatus(productId: number, locationId?: number): 
 export async function requestSubscription(productId: number, locationId?: number): Promise<string> {
   let response: Response;
   try {
-    response = await apiFetch('/api/v1/user-panel/request-subscription', {
+    response = await authFetch('/api/v1/user-panel/request-subscription', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(locationId ? { productId, locationId } : { productId }),
     });
-  } catch {
-    throw new Error(ERROR);
+  } catch (error) {
+    throw error instanceof UnauthorizedError ? error : new Error(ERROR);
   }
   const body: unknown = await response.json().catch(() => null);
   const record = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};

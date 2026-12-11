@@ -1,4 +1,4 @@
-import { apiFetch } from '@/lib/api';
+import { authFetch } from '@/features/auth/api/authFetch';
 
 export interface ExportSeries {
   label: string;
@@ -13,7 +13,7 @@ export async function exportGraph(
   currency: string,
   graphProductLocation: Array<{ productId: string | number; locationId: string | number }>,
 ): Promise<ExportSeries[]> {
-  const response = await apiFetch('/api/v1/user-panel/export-graph', {
+  const response = await authFetch('/api/v1/user-panel/export-graph', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ currency, graphProductLocation }),

@@ -34,12 +34,23 @@ export function ProductGraphCard({
   onOpenSave: () => void;
   onOpenAdd: () => void;
 }) {
-  const rows = useMemo(() => toChartRows(graph.series), [graph.series]);
+  // Same rules as the .NET graph (GraphNewSeries) once more than one series is shown: every series over the full date
+  // range, each on its own y-scale, and no forecast points (they only show when the graph has a single series).
+  const hasExtras = extraSeries.length > 0;
+  const multi = savedView || hasExtras;
+  const rows = useMemo(() => {
+    const actual = hasExtras ? graph.series.filter((p) => !p.forecast) : graph.series;
+    return toChartRows(actual.length ? actual : graph.series);
+  }, [graph.series, hasExtras]);
+  const shownExtras = useMemo(
+    () => (hasExtras ? extraSeries.map((s) => ({ ...s, points: s.points.filter((p) => !p.forecast) })) : extraSeries),
+    [extraSeries, hasExtras],
+  );
   const extent = useMemo(() => {
     const own = extentOf(rows);
-    if (!savedView) return own;
+    if (!multi) return own;
     let { min, max } = own;
-    for (const s of extraSeries) {
+    for (const s of shownExtras) {
       for (const p of s.points) {
         const t = Date.parse(p.date);
         if (Number.isFinite(t)) {
@@ -49,7 +60,7 @@ export function ProductGraphCard({
       }
     }
     return { min, max };
-  }, [rows, savedView, extraSeries]);
+  }, [rows, multi, shownExtras]);
   const initialRange: RangeId = savedView ? 'All' : 'home';
   const [window, setWindow] = useState<TimeWindow>(() => windowForRange(initialRange, extent));
   const [active, setActive] = useState<RangeId | null>(initialRange);
@@ -57,6 +68,10 @@ export function ProductGraphCard({
   useEffect(() => {
     if (active === 'All') setWindow(windowForRange('All', extent));
   }, [extent, active]);
+  // A series was added with the + button: show the full range of all series (as .NET does).
+  useEffect(() => {
+    if (extraSeries.length > 0) setActive('All');
+  }, [extraSeries.length]);
   const [downloading, setDownloading] = useState(false);
 
   const selectRange = (range: RangeId) => {
@@ -121,7 +136,7 @@ export function ProductGraphCard({
           }
         >
           <Suspense fallback={<div aria-busy="true" className="h-104 animate-pulse rounded-lg bg-dash-hover motion-reduce:animate-none" />}>
-            <PriceChartPanel independentScale={savedView} rows={rows} extent={extent} window={window} unit={graph.latest.unit} seriesLabel={graph.seriesLabel} extraSeries={extraSeries} onWindowChange={customWindow} />
+            <PriceChartPanel independentScale={multi} rows={rows} extent={extent} window={window} unit={graph.latest.unit} seriesLabel={graph.seriesLabel} extraSeries={shownExtras} onWindowChange={customWindow} />
           </Suspense>
         </ErrorBoundary>
       </div>

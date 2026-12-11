@@ -1,4 +1,4 @@
-import { apiFetch } from '@/lib/api';
+import { authFetch } from '@/features/auth/api/authFetch';
 import type { PricePoint } from '@/features/product-graph/types';
 
 /** Fetches the price series for one extra series (product + location) using the existing graph endpoint. */
@@ -9,10 +9,10 @@ export async function getExtraSeriesData(
   currency: string,
   /** When true, a failed request throws with the API's message instead of returning an empty series. */
   throwOnError = false,
-  /** Set by the Graph Library so a saved graph can be previewed even without a current subscription (see the API). */
+  /** Set by My Dashboard so a saved graph can be previewed even without a current subscription (see the API). */
   savedGraphId?: number,
 ): Promise<PricePoint[]> {
-  const response = await apiFetch('/api/v1/user-panel/price-trend-product-graph', {
+  const response = await authFetch('/api/v1/user-panel/price-trend-product-graph', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ productURL: slug, countryShortName: locationShortName, unitId, currency, ...(savedGraphId ? { savedGraphId } : {}) }),

@@ -49,9 +49,8 @@ const updateCostModel: DashboardRoute = { key: 'updatecostmodel', title: 'Add Co
 const mrrReports: DashboardRoute = { key: 'loadallmrrreport', title: 'All Industry Reports', hideTitle: true, heroSize: 'tall', Page: MrrReportsPage };
 const pcrReports: DashboardRoute = { key: 'loadallpcrreport', title: 'All Production Cost Reports', hideTitle: true, heroSize: 'tall', Page: PcrReportsPage };
 const changePassword: DashboardRoute = { key: 'change-password', title: 'Change Password', Page: ChangePasswordPage };
-const myAlerts: DashboardRoute = { key: 'my-alerts', title: 'My Alerts', heroSize: 'tall', Page: MyAlertsPage };
-const savedGraphs: DashboardRoute = { key: 'saved-graphs', title: 'Graph Library', heroSize: 'tall', Page: SavedGraphsPage };
-const myDashboard: DashboardRoute = { key: 'my-dashboard', title: 'Graph Library', heroSize: 'tall', Page: SavedGraphsPage };
+const myAlerts: DashboardRoute = { key: 'my-alerts', title: 'My Price Alerts', heroSize: 'tall', Page: MyAlertsPage };
+const myDashboard: DashboardRoute = { key: 'my-dashboard', title: 'My Dashboard', heroSize: 'tall', Page: SavedGraphsPage };
 const savedGraphView: DashboardRoute = { key: 'saved-graph-view', title: 'Saved Trend', heroSize: 'tall', Page: SavedGraphViewPage };
 const profile: DashboardRoute = { key: 'profile', title: 'Profile', Page: ProfilePage };
 const myReports: DashboardRoute = { key: 'my-reports', title: 'My Reports', heroSize: 'tall', Page: MyReportsPage };
@@ -76,7 +75,6 @@ const routes: Record<string, DashboardRoute> = {
   '/dashboard/loadallpcrreport': pcrReports,
   '/dashboard/change-password': changePassword,
   '/dashboard/my-alerts': myAlerts,
-  '/dashboard/saved-graphs': savedGraphs,
   '/dashboard/my-dashboard': myDashboard,
   '/dashboard/profile': profile,
   '/dashboard/managesubscription': manageSubscription,
