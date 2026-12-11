@@ -14,6 +14,11 @@ interface ChartActionsProps {
   onSave: () => void;
   /** Opens the "Add a Product" dialog. */
   onAdd: () => void;
+  /** Opens the "Add Note" dialog (the note shown on the chart). */
+  onNote?: () => void;
+  /** Saved graphs only: the .NET "Update" button, which saves the graph as it is now shown. */
+  onUpdate?: () => void;
+  updating?: boolean;
 }
 
 interface Action {
@@ -33,14 +38,26 @@ const ACTIONS: Action[] = [
   { id: 'add', label: 'Add to my dashboard', icon: Plus },
   { id: 'folder', label: 'Add to folder', icon: FolderPlus },
   { id: 'info', label: 'About this price', icon: CircleAlert },
-  { id: 'report', label: 'Report', icon: FileText },
+  { id: 'report', label: 'Add note', icon: FileText },
   { id: 'filter', label: 'Filters', icon: Filter },
 ];
 
-export function ChartActions({ onDownload, onFilter, onInfo, onAlert, onSave, onAdd }: ChartActionsProps) {
-  const handlers: Record<string, () => void> = { download: onDownload, filter: onFilter, info: onInfo, alert: onAlert, folder: onSave, add: onAdd };
+export function ChartActions({ onDownload, onFilter, onInfo, onAlert, onSave, onAdd, onNote, onUpdate, updating = false }: ChartActionsProps) {
+  const handlers: Record<string, () => void> = { download: onDownload, filter: onFilter, info: onInfo, alert: onAlert, folder: onSave, add: onAdd, ...(onNote ? { report: onNote } : {}) };
   return (
     <div role="group" aria-label="Chart actions" className="flex items-center gap-0.75">
+      {onUpdate && (
+        <button
+          type="button"
+          onClick={onUpdate}
+          disabled={updating}
+          aria-busy={updating}
+          title="Save the graph as it is shown now"
+          className={`${toolbarButton.replace('px-1', 'px-3')} ${toolbarIdle} text-sm font-semibold text-dash-ink disabled:cursor-wait disabled:opacity-60`}
+        >
+          {updating ? 'Updating…' : 'Update'}
+        </button>
+      )}
       {ACTIONS.map(({ id, label, icon: Icon }) => (
         <button key={id} type="button" aria-label={label} title={label} onClick={handlers[id]} className={`${toolbarButton} ${toolbarIdle}`}>
           <Icon size={16} aria-hidden />

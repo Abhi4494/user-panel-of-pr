@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { Heading } from '@/components/ui/Heading';
 import { saveGraph } from '@/features/product-graph/api/saveGraph';
 import type { ExtraSeriesEntry } from '@/features/product-graph/components/PriceChart';
-import type { ProductGraph, ProductInfo } from '@/features/product-graph/types';
+import type { PointNote, ProductGraph, ProductInfo } from '@/features/product-graph/types';
 
 const field =
   'w-full rounded-lg border border-dash-control-border bg-dash-surface px-3.5 text-sm text-dash-ink placeholder:text-dash-placeholder focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-dash-accent';
@@ -14,7 +14,7 @@ const button = 'h-11 rounded-full px-9 text-sm focus-visible:outline-2 focus-vis
  * "Add this graph to your dashboard" dialog (the folder button of the chart toolbar): a title and a summary, "Save" stores the graph
  * with the filters it is showing now, then the dialog confirms it. Cancel, the X, Esc and the dimmed area close it.
  */
-export function SaveGraphDialog({ graph, info, extraSeries = [], onClose }: { graph: ProductGraph; info: ProductInfo; extraSeries?: ExtraSeriesEntry[]; onClose: () => void }) {
+export function SaveGraphDialog({ graph, info, extraSeries = [], note = '', pointNotes = [], onClose }: { graph: ProductGraph; info: ProductInfo; extraSeries?: ExtraSeriesEntry[]; note?: string; pointNotes?: PointNote[]; onClose: () => void }) {
   const first = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
@@ -40,7 +40,7 @@ export function SaveGraphDialog({ graph, info, extraSeries = [], onClose }: { gr
     setSaving(true);
     setError('');
     try {
-      await saveGraph(title.trim(), summary.trim(), graph, info, extraSeries);
+      await saveGraph(title.trim(), summary.trim(), graph, info, extraSeries, note, pointNotes);
       setDone(true);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'We could not add this graph to your dashboard right now. Please try again.');

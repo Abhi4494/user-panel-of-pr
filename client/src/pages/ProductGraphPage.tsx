@@ -3,6 +3,7 @@ import { Link } from '@/components/ui/Link';
 import { NotSubscribedError, getProductData } from '@/features/product-graph/api/getProductData';
 import { getExtraSeriesData } from '@/features/product-graph/api/getExtraSeriesData';
 import { SaveGraphDialog } from '@/features/product-graph/components/SaveGraphDialog';
+import { ChartNoteDialog } from '@/features/product-graph/components/ChartNoteDialog';
 import { PriceAlertDialog } from '@/features/product-graph/components/PriceAlertDialog';
 import { ChartInfoDialog } from '@/features/product-graph/components/ChartInfoDialog';
 import { ChartFilterDialog } from '@/features/product-graph/components/ChartFilterDialog';
@@ -15,7 +16,7 @@ import { ProductGraphCard } from '@/features/product-graph/components/ProductGra
 import { useAsync } from '@/hooks/useAsync';
 import { useTitleOverride } from '@/layouts/PageTitleContext';
 import type { ExtraSeriesEntry } from '@/features/product-graph/components/PriceChart';
-import type { ChartFilters } from '@/features/product-graph/types';
+import type { ChartFilters, PointNote } from '@/features/product-graph/types';
 import type { RouteParams } from '@/routes/routeTypes';
 
 const skeleton = 'animate-pulse rounded-xl bg-dash-surface motion-reduce:animate-none';
@@ -31,6 +32,12 @@ export function ProductGraphPage({ params }: { params: RouteParams }) {
   const [alertOpen, setAlertOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  // "Add Note" text drawn on the chart; saved with the graph by the Save (folder) button.
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [note, setNote] = useState('');
+  // Notes pinned to points: click a line's hover marker to add one, click a note to remove it (as on .NET).
+  const [pointNotes, setPointNotes] = useState<PointNote[]>([]);
+  const [pointTarget, setPointTarget] = useState<{ series: number; x: number; y: number } | null>(null);
   const [extraSeries, setExtraSeries] = useState<ExtraSeriesEntry[]>([]);
 
   const load = useCallback(() => getProductData(slug, filters), [slug, filters.location, filters.currency, filters.unitId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -76,7 +83,7 @@ export function ProductGraphPage({ params }: { params: RouteParams }) {
         {product.data ? (
           <>
             {product.data.graph.series.length > 0
-              ? <ProductGraphCard graph={product.data.graph} info={product.data.info} extraSeries={extraSeries} onOpenFilters={() => setFiltersOpen(true)} onOpenInfo={() => setInfoOpen(true)} onOpenAlert={() => setAlertOpen(true)} onOpenSave={() => setSaveOpen(true)} onOpenAdd={() => setAddOpen(true)} />
+              ? <ProductGraphCard graph={product.data.graph} info={product.data.info} extraSeries={extraSeries} onOpenFilters={() => setFiltersOpen(true)} onOpenInfo={() => setInfoOpen(true)} onOpenAlert={() => setAlertOpen(true)} onOpenSave={() => setSaveOpen(true)} onOpenAdd={() => setAddOpen(true)} onOpenNote={() => setNoteOpen(true)} note={note} pointNotes={pointNotes} onPointClick={(series, x, y) => setPointTarget({ series, x, y })} onPointNoteClick={(id) => setPointNotes((current) => current.filter((n) => n.id !== id))} />
               : <GraphUnavailableCard graph={product.data.graph} onOpenFilters={() => setFiltersOpen(true)} />}
             <PriceSummaryPanel graph={product.data.graph} />
           </>
@@ -89,7 +96,34 @@ export function ProductGraphPage({ params }: { params: RouteParams }) {
       </div>
 
       {product.data ? <InsightsTabs tabs={product.data.insights.tabs} /> : <div aria-busy="true" className={`h-64 ${skeleton}`} />}
-      {saveOpen && product.data && <SaveGraphDialog graph={product.data.graph} info={product.data.info} extraSeries={extraSeries} onClose={() => setSaveOpen(false)} />}
+      {saveOpen && product.data && <SaveGraphDialog graph={product.data.graph} info={product.data.info} extraSeries={extraSeries} note={note} pointNotes={pointNotes} onClose={() => setSaveOpen(false)} />}
+      {pointTarget && product.data && (
+        <ChartNoteDialog
+          graph={product.data.graph}
+          note=""
+          hint={`Note on ${new Date(pointTarget.x).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })}`}
+          onClose={() => setPointTarget(null)}
+          onSet={(text) => {
+            if (text) {
+              const y = Math.round(pointTarget.y);
+              const id = `CustomNoteForMarker_${pointTarget.x}_${y}`;
+              setPointNotes((current) => [...current.filter((n) => n.id !== id), { id, series: pointTarget.series, text, x: pointTarget.x, y }]);
+            }
+            setPointTarget(null);
+          }}
+        />
+      )}
+      {noteOpen && product.data && (
+        <ChartNoteDialog
+          graph={product.data.graph}
+          note={note}
+          onClose={() => setNoteOpen(false)}
+          onSet={(text) => {
+            setNote(text);
+            setNoteOpen(false);
+          }}
+        />
+      )}
       {addOpen && product.data && (
         <AddSeriesDialog
           unitId={product.data.graph.filters.unitId}

@@ -1,6 +1,10 @@
 import { authFetch } from '@/features/auth/api/authFetch';
+import type { PointNote } from '@/features/product-graph/types';
 
 export interface SavedGraphSeries {
+  /** Ids as saved in the graph (used to save the series list back with the Update button). */
+  productId?: number | null;
+  locationId?: number | null;
   slug: string | null;
   productName: string | null;
   locationShortName: string | null;
@@ -22,6 +26,10 @@ export interface SavedGraph {
   unitName: string | null;
   unitId: string | null;
   currency: string | null;
+  /** "Add Note" text saved with the graph (YAxisAnnotation), empty when none. */
+  note?: string;
+  /** Notes pinned to points (GraphPointAnnotations). */
+  pointNotes?: PointNote[];
   createdDate: string | null;
 }
 

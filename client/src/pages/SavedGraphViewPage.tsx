@@ -3,7 +3,10 @@ import { Link } from '@/components/ui/Link';
 import { NotSubscribedError, getProductData } from '@/features/product-graph/api/getProductData';
 import { getExtraSeriesData } from '@/features/product-graph/api/getExtraSeriesData';
 import { getSavedGraphs, type SavedGraph } from '@/features/product-graph/api/getSavedGraphs';
+import { updateGraph } from '@/features/product-graph/api/saveGraph';
+import { showToast } from '@/components/ui/Toaster';
 import { SaveGraphDialog } from '@/features/product-graph/components/SaveGraphDialog';
+import { ChartNoteDialog } from '@/features/product-graph/components/ChartNoteDialog';
 import { PriceAlertDialog } from '@/features/product-graph/components/PriceAlertDialog';
 import { ChartInfoDialog } from '@/features/product-graph/components/ChartInfoDialog';
 import { ChartFilterDialog } from '@/features/product-graph/components/ChartFilterDialog';
@@ -16,7 +19,7 @@ import { PriceSummaryPanel } from '@/features/product-graph/components/PriceSumm
 import { ProductGraphCard } from '@/features/product-graph/components/ProductGraphCard';
 import { useAsync } from '@/hooks/useAsync';
 import type { ExtraSeriesEntry } from '@/features/product-graph/components/PriceChart';
-import type { ChartFilters } from '@/features/product-graph/types';
+import type { ChartFilters, PointNote } from '@/features/product-graph/types';
 import type { RouteParams } from '@/routes/routeTypes';
 
 const skeleton = 'animate-pulse rounded-xl bg-dash-surface motion-reduce:animate-none';
@@ -34,6 +37,12 @@ function SavedGraphView({ savedGraph }: { savedGraph: SavedGraph & { slug: strin
   const [saveOpen, setSaveOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [extraSeries, setExtraSeries] = useState<ExtraSeriesEntry[]>([]);
+  // "Add Note" text: starts from the note saved with the graph; the Update button saves a changed one.
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [note, setNote] = useState(savedGraph.note ?? '');
+  // Notes pinned to points (saved ones first): click a line's hover marker to add one, click a note to remove it (as on .NET).
+  const [pointNotes, setPointNotes] = useState<PointNote[]>(savedGraph.pointNotes ?? []);
+  const [pointTarget, setPointTarget] = useState<{ series: number; x: number; y: number } | null>(null);
 
   const load = useCallback(
     () => getProductData(savedGraph.slug, filters),
@@ -54,11 +63,28 @@ function SavedGraphView({ savedGraph }: { savedGraph: SavedGraph & { slug: strin
         getExtraSeriesData(s.slug!, s.locationShortName!, unitId, currency).then((points) => ({
           label: `${s.productName ?? s.slug}(${s.locationName ?? s.locationShortName})`,
           points,
+          productId: s.productId ?? undefined,
+          locationId: s.locationId ?? undefined,
         } satisfies ExtraSeriesEntry)),
       ),
-    ).then((loaded) => setExtraSeries(loaded.filter((s) => s.points.length > 0)));
+    // Saved series are kept even without data, so the Update button saves them back instead of dropping them.
+    ).then((loaded) => setExtraSeries(loaded));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedGraph.graphDashboardId]);
+
+  const [updating, setUpdating] = useState(false);
+  async function handleUpdate() {
+    if (!product.data || updating) return;
+    setUpdating(true);
+    try {
+      await updateGraph(Number(savedGraph.graphDashboardId), product.data.graph, product.data.info, extraSeries, note, pointNotes);
+      showToast('success', 'Graph updated successfully');
+    } catch (error) {
+      showToast('error', error instanceof Error ? error.message : 'We could not update this graph right now. Please try again.');
+    } finally {
+      setUpdating(false);
+    }
+  }
 
   async function handleAddSeries(entries: AddSeriesEntry[]) {
     setAddOpen(false);
@@ -95,7 +121,7 @@ function SavedGraphView({ savedGraph }: { savedGraph: SavedGraph & { slug: strin
         {product.data ? (
           <>
             {product.data.graph.series.length > 0
-              ? <ProductGraphCard graph={product.data.graph} info={product.data.info} extraSeries={extraSeries} savedView onOpenFilters={() => setFiltersOpen(true)} onOpenInfo={() => setInfoOpen(true)} onOpenAlert={() => setAlertOpen(true)} onOpenSave={() => setSaveOpen(true)} onOpenAdd={() => setAddOpen(true)} />
+              ? <ProductGraphCard graph={product.data.graph} info={product.data.info} extraSeries={extraSeries} savedView onOpenFilters={() => setFiltersOpen(true)} onOpenInfo={() => setInfoOpen(true)} onOpenAlert={() => setAlertOpen(true)} onOpenSave={() => setSaveOpen(true)} onOpenAdd={() => setAddOpen(true)} onOpenNote={() => setNoteOpen(true)} note={note} pointNotes={pointNotes} onPointClick={(series, x, y) => setPointTarget({ series, x, y })} onPointNoteClick={(id) => setPointNotes((current) => current.filter((n) => n.id !== id))} onUpdate={handleUpdate} updating={updating} />
               : <GraphUnavailableCard graph={product.data.graph} onOpenFilters={() => setFiltersOpen(true)} />}
             <PriceSummaryPanel graph={product.data.graph} />
           </>
@@ -109,7 +135,34 @@ function SavedGraphView({ savedGraph }: { savedGraph: SavedGraph & { slug: strin
 
       {product.data ? <InsightsTabs tabs={savedGraphTabs(product.data.insights.tabs)} /> : <div aria-busy="true" className={`h-64 ${skeleton}`} />}
 
-      {saveOpen && product.data && <SaveGraphDialog graph={product.data.graph} info={product.data.info} extraSeries={extraSeries} onClose={() => setSaveOpen(false)} />}
+      {saveOpen && product.data && <SaveGraphDialog graph={product.data.graph} info={product.data.info} extraSeries={extraSeries} note={note} pointNotes={pointNotes} onClose={() => setSaveOpen(false)} />}
+      {pointTarget && product.data && (
+        <ChartNoteDialog
+          graph={product.data.graph}
+          note=""
+          hint={`Note on ${new Date(pointTarget.x).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })}`}
+          onClose={() => setPointTarget(null)}
+          onSet={(text) => {
+            if (text) {
+              const y = Math.round(pointTarget.y);
+              const id = `CustomNoteForMarker_${pointTarget.x}_${y}`;
+              setPointNotes((current) => [...current.filter((n) => n.id !== id), { id, series: pointTarget.series, text, x: pointTarget.x, y }]);
+            }
+            setPointTarget(null);
+          }}
+        />
+      )}
+      {noteOpen && product.data && (
+        <ChartNoteDialog
+          graph={product.data.graph}
+          note={note}
+          onClose={() => setNoteOpen(false)}
+          onSet={(text) => {
+            setNote(text);
+            setNoteOpen(false);
+          }}
+        />
+      )}
       {addOpen && product.data && (
         <AddSeriesDialog
           unitId={product.data.graph.filters.unitId}

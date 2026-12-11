@@ -10,7 +10,7 @@ import { extentOf, toChartRows } from '@/features/product-graph/lib/chartRows';
 import { downloadChartPng, downloadChartSvg } from '@/features/product-graph/lib/exportChart';
 import { downloadCsv } from '@/features/product-graph/lib/exportCsv';
 import { windowForRange, zoomWindow } from '@/features/product-graph/lib/priceWindow';
-import type { PricePoint } from '@/features/product-graph/types';
+import type { PointNote, PricePoint } from '@/features/product-graph/types';
 import { useAsync } from '@/hooks/useAsync';
 
 const focus = 'focus-visible:outline-2 focus-visible:outline-dash-accent';
@@ -46,6 +46,8 @@ function SavedGraphMiniChart({
   hidden,
   chartRef,
   onLoaded,
+  note,
+  pointNotes,
 }: {
   graphId: number;
   series: SavedGraphSeries[];
@@ -58,6 +60,9 @@ function SavedGraphMiniChart({
   /** Series switched off from the legend (0 = main series). */
   hidden: number[];
   chartRef: RefObject<HTMLDivElement>;
+  /** Saved "Add Note" text, drawn on the chart like the .NET dashboard card. */
+  note?: string;
+  pointNotes?: PointNote[];
   onLoaded: (series: LoadedSeries[]) => void;
 }) {
   const seriesKey = series.map((s) => `${s.slug}/${s.locationShortName}`).join(',');
@@ -156,6 +161,8 @@ function SavedGraphMiniChart({
         extraSeries={extraSeries}
         independentScale
         hiddenSeries={hidden}
+        note={note}
+        pointNotes={pointNotes}
       />
     </div>
   );
@@ -371,6 +378,8 @@ function GraphCard({
               hidden={hidden}
               chartRef={chartRef}
               onLoaded={setLoaded}
+              note={graph.note}
+              pointNotes={graph.pointNotes}
             />
           ) : (
             <div className="flex h-52 items-center justify-center text-sm text-dash-subtle">

@@ -3,6 +3,7 @@ import { PriceChart, extraColor, type ExtraSeriesEntry } from '@/features/produc
 import { PriceNavigator } from '@/features/product-graph/components/PriceNavigator';
 import type { ChartRow } from '@/features/product-graph/lib/chartRows';
 import type { Extent, TimeWindow } from '@/features/product-graph/lib/priceWindow';
+import type { PointNote } from '@/features/product-graph/types';
 
 interface PriceChartPanelProps {
   rows: ChartRow[];
@@ -18,9 +19,14 @@ interface PriceChartPanelProps {
   onToggleSeries?: (index: number) => void;
   /** Wraps the chart, for the SVG / PNG download. */
   chartRef?: RefObject<HTMLDivElement>;
+  /** "Add Note" text shown on the chart. */
+  note?: string;
+  pointNotes?: PointNote[];
+  onPointClick?: (series: number, x: number, y: number) => void;
+  onPointNoteClick?: (id: string) => void;
 }
 
-export default function PriceChartPanel({ rows, extent, window, unit, seriesLabel, extraSeries = [], onWindowChange, independentScale = false, hiddenSeries = [], onToggleSeries, chartRef }: PriceChartPanelProps) {
+export default function PriceChartPanel({ rows, extent, window, unit, seriesLabel, extraSeries = [], onWindowChange, independentScale = false, hiddenSeries = [], onToggleSeries, chartRef, note, pointNotes, onPointClick, onPointNoteClick }: PriceChartPanelProps) {
   // Like the .NET (ApexCharts) legend: click a name to hide its line, click again to show it.
   const legendItem = (index: number, label: string, color: string) => {
     const hidden = hiddenSeries.includes(index);
@@ -43,7 +49,7 @@ export default function PriceChartPanel({ rows, extent, window, unit, seriesLabe
   return (
     <>
       <div ref={chartRef}>
-        <PriceChart rows={rows} window={window} unit={unit} seriesLabel={seriesLabel} extraSeries={extraSeries} independentScale={independentScale} hiddenSeries={hiddenSeries} />
+        <PriceChart rows={rows} window={window} unit={unit} seriesLabel={seriesLabel} extraSeries={extraSeries} independentScale={independentScale} hiddenSeries={hiddenSeries} note={note} pointNotes={pointNotes} onPointClick={onPointClick} onPointNoteClick={onPointNoteClick} />
       </div>
       {/* Legend */}
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">

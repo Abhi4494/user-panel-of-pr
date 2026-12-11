@@ -10,7 +10,7 @@ import { downloadChartPng, downloadChartSvg } from '@/features/product-graph/lib
 import { showToast } from '@/components/ui/Toaster';
 import { zoomWindow, windowForRange, type RangeId, type TimeWindow } from '@/features/product-graph/lib/priceWindow';
 import type { ExtraSeriesEntry } from '@/features/product-graph/components/PriceChart';
-import type { ProductGraph, ProductInfo } from '@/features/product-graph/types';
+import type { PointNote, ProductGraph, ProductInfo } from '@/features/product-graph/types';
 
 const PriceChartPanel = lazy(() => import('@/features/product-graph/components/PriceChartPanel'));
 
@@ -24,6 +24,13 @@ export function ProductGraphCard({
   onOpenAlert,
   onOpenSave,
   onOpenAdd,
+  onOpenNote,
+  note = '',
+  pointNotes,
+  onPointClick,
+  onPointNoteClick,
+  onUpdate,
+  updating,
 }: {
   graph: ProductGraph;
   info: ProductInfo;
@@ -35,6 +42,16 @@ export function ProductGraphCard({
   onOpenAlert: () => void;
   onOpenSave: () => void;
   onOpenAdd: () => void;
+  /** Opens the "Add Note" dialog; `note` is the text drawn on the chart. */
+  onOpenNote?: () => void;
+  note?: string;
+  /** Notes pinned to points (the .NET marker notes): click a line's hover marker to add one, click a note to remove it. */
+  pointNotes?: PointNote[];
+  onPointClick?: (series: number, x: number, y: number) => void;
+  onPointNoteClick?: (id: string) => void;
+  /** Saved-graph view: the Update button (saves the graph as shown). */
+  onUpdate?: () => void;
+  updating?: boolean;
 }) {
   // Same rules as the .NET graph (GraphNewSeries) once more than one series is shown: every series over the full date
   // range, each on its own y-scale, and no forecast points (they only show when the graph has a single series).
@@ -140,7 +157,7 @@ export function ProductGraphCard({
     <section aria-label={`${graph.name} price graph`} className="min-w-0 rounded-xl bg-dash-chart-card p-6 shadow-dash-card">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <RangeButtons active={active} onSelect={selectRange} />
-        <ChartActions onDownload={download} onFilter={onOpenFilters} onInfo={onOpenInfo} onAlert={onOpenAlert} onSave={onOpenSave} onAdd={onOpenAdd} />
+        <ChartActions onDownload={download} onFilter={onOpenFilters} onInfo={onOpenInfo} onAlert={onOpenAlert} onSave={onOpenSave} onAdd={onOpenAdd} onNote={onOpenNote} onUpdate={onUpdate} updating={updating} />
       </div>
 
       <div className="mt-6">
@@ -165,7 +182,7 @@ export function ProductGraphCard({
           }
         >
           <Suspense fallback={<div aria-busy="true" className="h-104 animate-pulse rounded-lg bg-dash-hover motion-reduce:animate-none" />}>
-            <PriceChartPanel independentScale={multi} rows={rows} extent={extent} window={window} unit={graph.latest.unit} seriesLabel={graph.seriesLabel} extraSeries={shownExtras} onWindowChange={customWindow} hiddenSeries={hidden} onToggleSeries={toggleSeries} chartRef={chartRef} />
+            <PriceChartPanel independentScale={multi} rows={rows} extent={extent} window={window} unit={graph.latest.unit} seriesLabel={graph.seriesLabel} extraSeries={shownExtras} onWindowChange={customWindow} hiddenSeries={hidden} onToggleSeries={toggleSeries} chartRef={chartRef} note={note} pointNotes={pointNotes} onPointClick={onPointClick} onPointNoteClick={onPointNoteClick} />
           </Suspense>
         </ErrorBoundary>
       </div>

@@ -52,6 +52,18 @@ export interface ProductGraph {
   filters: ChartFilters & { unitName: string };
 }
 
+/**
+ * A note pinned to one point of one line (the .NET GraphPointAnnotations): `series` 0 = main series, n = added series n;
+ * `x` is the point's date (ms), `y` its price as .NET stores it (a whole number).
+ */
+export interface PointNote {
+  id: string;
+  series: number;
+  text: string;
+  x: number;
+  y: number;
+}
+
 export type InsightTabId =
   | 'drivers'
   | 'supply'

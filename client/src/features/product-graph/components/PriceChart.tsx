@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipProps } from 'recharts';
+import { CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipProps } from 'recharts';
 import { formatDate, formatPrice } from '@/features/product-graph/lib/format';
 import type { ChartRow } from '@/features/product-graph/lib/chartRows';
 import type { TimeWindow } from '@/features/product-graph/lib/priceWindow';
 import { buildTimeTicks, formatTick, thinTicks, type TickUnit } from '@/features/product-graph/lib/timeTicks';
 import { computeTightYAxis, computeYAxis, ticksBetween } from '@/features/product-graph/lib/yAxis';
-import type { PricePoint } from '@/features/product-graph/types';
+import type { PointNote, PricePoint } from '@/features/product-graph/types';
 
 /** Extra series entry: label + raw price points, to be merged with the primary rows by time key. */
 export interface ExtraSeriesEntry {
@@ -26,6 +26,14 @@ interface PriceChartProps {
   independentScale?: boolean;
   /** Series switched off from the legend: 0 = the main series, n = extra series n. */
   hiddenSeries?: number[];
+  /** The "Add Note" text: drawn as a labelled line at the top of the main series (the .NET YAxisAnnotation). */
+  note?: string;
+  /** Notes pinned to points of the lines (the .NET marker notes). */
+  pointNotes?: PointNote[];
+  /** Clicking a line's hover marker asks for a note on that point; without it the markers are not clickable. */
+  onPointClick?: (series: number, x: number, y: number) => void;
+  /** Clicking a pinned note removes it (as on .NET); without it notes are read-only. */
+  onPointNoteClick?: (id: string) => void;
 }
 
 interface TickProps {
@@ -134,7 +142,7 @@ function PriceTooltip({ active, payload, unit, seriesLabel, extraLabels, netStyl
   );
 }
 
-export function PriceChart({ rows, window, unit, seriesLabel = '', extraSeries = [], independentScale = false, hiddenSeries = [] }: PriceChartProps) {
+export function PriceChart({ rows, window, unit, seriesLabel = '', extraSeries = [], independentScale = false, hiddenSeries = [], note = '', pointNotes = [], onPointClick, onPointNoteClick }: PriceChartProps) {
   const [width, setWidth] = useState(720);
 
   const { ticks, tickUnit } = useMemo(() => {
@@ -196,6 +204,56 @@ export function PriceChart({ rows, window, unit, seriesLabel = '', extraSeries =
     return { domain, ticks: ticksBetween(domain[0], domain[1], step) };
   }, [mergedData, window.from, window.to, extraSeries, independentScale]);
 
+  // Hover marker of a line. With `onPointClick` it is a button: clicking it asks for a note on that point (the .NET markerClick).
+  const activeDot = (series: number, dataKey: string) =>
+    onPointClick
+      ? (props: { cx?: number; cy?: number; payload?: Record<string, unknown> }) => {
+          const { cx, cy, payload } = props;
+          const value = payload?.[dataKey];
+          if (cx == null || cy == null || typeof value !== 'number') return <g />;
+          return (
+            <g
+              style={{ cursor: 'pointer' }}
+              onClick={(event) => {
+                event.stopPropagation();
+                onPointClick(series, payload!.t as number, value);
+              }}
+            >
+              <title>Click to add a note on this point</title>
+              <circle cx={cx} cy={cy} r={10} fill="transparent" />
+              <circle cx={cx} cy={cy} r={4} fill={series === 0 ? 'var(--dash-chart-line)' : extraColor(series - 1)} stroke="var(--dash-surface)" strokeWidth={2} />
+            </g>
+          );
+        }
+      : { r: 4, stroke: 'var(--dash-surface)', strokeWidth: 2 };
+
+  // A pinned note is drawn at the line's real value for that date (the saved y is rounded, like .NET stores it).
+  const placedNotes = useMemo(() => {
+    const byTime = new Map(mergedData.map((row) => [row.t as number, row]));
+    return pointNotes
+      .filter((n) => !hiddenSeries.includes(n.series) && n.series <= extraSeries.length && n.x >= window.from && n.x <= window.to)
+      .map((n) => {
+        const row = byTime.get(n.x);
+        const actual = row ? (n.series === 0 ? (row.value ?? row.forecast) : (row[`v${n.series}`] ?? row[`f${n.series}`])) : undefined;
+        return { ...n, y: typeof actual === 'number' ? actual : n.y };
+      });
+  }, [pointNotes, hiddenSeries, extraSeries.length, mergedData, window.from, window.to]);
+
+  // .NET puts the note at the highest price of the series; here it is the highest price in view, so the note never falls off the chart.
+  const noteY = useMemo(() => {
+    if (!note) return null;
+    let top: number | null = null;
+    mergedData.forEach((row) => {
+      const t = row.t as number;
+      if (t < window.from || t > window.to) return;
+      for (const key of ['value', 'forecast'] as const) {
+        const v = row[key] as number | undefined;
+        if (v != null && (top == null || v > top)) top = v;
+      }
+    });
+    return top;
+  }, [note, mergedData, window.from, window.to]);
+
   // independentScale: one hidden axis per extra series, scaled to that series' own values (same as the .NET dashboard).
   const extraScales = useMemo(() => {
     if (!independentScale) return [] as { domain: [number, number]; ticks: number[] }[];
@@ -249,17 +307,57 @@ export function PriceChart({ rows, window, unit, seriesLabel = '', extraSeries =
             <YAxis key={`y${idx + 1}`} yAxisId={`e${idx + 1}`} hide domain={extraScales[idx]?.domain} allowDataOverflow />
           ))}
           {/* Primary series — connectNulls so extra-series rows between primary timestamps don't break the line */}
-          <Line dataKey="value" hide={hiddenSeries.includes(0)} type="linear" stroke="var(--dash-chart-line)" strokeWidth={2} dot={false} connectNulls activeDot={{ r: 4, stroke: 'var(--dash-surface)', strokeWidth: 2 }} isAnimationActive={false} />
-          <Line dataKey="forecast" hide={hiddenSeries.includes(0)} type="linear" stroke="var(--dash-chart-line)" strokeWidth={2} strokeDasharray="4 3" dot={false} connectNulls activeDot={{ r: 4, stroke: 'var(--dash-surface)', strokeWidth: 2 }} isAnimationActive={false} />
+          <Line dataKey="value" hide={hiddenSeries.includes(0)} type="linear" stroke="var(--dash-chart-line)" strokeWidth={2} dot={false} connectNulls activeDot={activeDot(0, 'value')} isAnimationActive={false} />
+          <Line dataKey="forecast" hide={hiddenSeries.includes(0)} type="linear" stroke="var(--dash-chart-line)" strokeWidth={2} strokeDasharray="4 3" dot={false} connectNulls activeDot={activeDot(0, 'forecast')} isAnimationActive={false} />
           {/* Extra series */}
           {extraSeries.map((_, idx) => {
             const n = idx + 1;
             const color = extraColor(idx);
             return [
-              <Line key={`v${n}`} {...(independentScale ? { yAxisId: `e${n}` } : {})} hide={hiddenSeries.includes(n)} dataKey={`v${n}`} type="linear" stroke={color} strokeWidth={2} dot={false} connectNulls activeDot={{ r: 4, stroke: 'var(--dash-surface)', strokeWidth: 2 }} isAnimationActive={false} />,
-              <Line key={`f${n}`} {...(independentScale ? { yAxisId: `e${n}` } : {})} hide={hiddenSeries.includes(n)} dataKey={`f${n}`} type="linear" stroke={color} strokeWidth={2} strokeDasharray="4 3" dot={false} connectNulls activeDot={{ r: 4, stroke: 'var(--dash-surface)', strokeWidth: 2 }} isAnimationActive={false} />,
+              <Line key={`v${n}`} {...(independentScale ? { yAxisId: `e${n}` } : {})} hide={hiddenSeries.includes(n)} dataKey={`v${n}`} type="linear" stroke={color} strokeWidth={2} dot={false} connectNulls activeDot={activeDot(n, `v${n}`)} isAnimationActive={false} />,
+              <Line key={`f${n}`} {...(independentScale ? { yAxisId: `e${n}` } : {})} hide={hiddenSeries.includes(n)} dataKey={`f${n}`} type="linear" stroke={color} strokeWidth={2} strokeDasharray="4 3" dot={false} connectNulls activeDot={activeDot(n, `f${n}`)} isAnimationActive={false} />,
             ];
           })}
+          {placedNotes.map((n) => {
+            const color = n.series === 0 ? 'var(--dash-chart-line)' : extraColor(n.series - 1);
+            const label = n.text.length > 40 ? `${n.text.slice(0, 39)}…` : n.text;
+            const boxWidth = label.length * 6 + 14;
+            return (
+              <ReferenceDot
+                key={n.id}
+                x={n.x}
+                y={n.y}
+                {...(independentScale && n.series > 0 ? { yAxisId: `e${n.series}` } : {})}
+                ifOverflow="hidden"
+                shape={(props: { cx?: number; cy?: number }) => {
+                  const { cx = 0, cy = 0 } = props;
+                  return (
+                    <g
+                      style={{ cursor: onPointNoteClick ? 'pointer' : 'default' }}
+                      onClick={onPointNoteClick ? () => onPointNoteClick(n.id) : undefined}
+                    >
+                      <title>{onPointNoteClick ? `${n.text} (click to remove)` : n.text}</title>
+                      <line x1={cx} y1={cy} x2={cx} y2={cy - 14} stroke={color} />
+                      <rect x={cx - boxWidth / 2} y={cy - 34} width={boxWidth} height={20} rx={3} fill="var(--dash-surface)" stroke={color} />
+                      <text x={cx} y={cy - 20} textAnchor="middle" fontSize={11} fill="var(--dash-ink)">
+                        {label}
+                      </text>
+                      <circle cx={cx} cy={cy} r={4} fill={color} stroke="var(--dash-surface)" strokeWidth={2} />
+                    </g>
+                  );
+                }}
+              />
+            );
+          })}
+          {note && noteY != null && (
+            <ReferenceLine
+              y={noteY}
+              stroke="var(--dash-chart-axis)"
+              strokeDasharray="4 4"
+              ifOverflow="extendDomain"
+              label={{ value: note, position: 'insideTopRight', fill: 'var(--dash-ink)', fontSize: 11 }}
+            />
+          )}
         </LineChart>
       </ResponsiveContainer>
     </div>
