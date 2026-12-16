@@ -73,6 +73,20 @@ export function getComparison(slugs: string[], range: Range): Promise<{ product:
 
 export const listCatalogueFacets = () => ({ categories: CATEGORIES, continents: CONTINENTS });
 
+/*
+ * Search Products panel. The reference app calls `catalog/search?q=` (products with their industry and sub category),
+ * `catalog/locations?productId=` and `catalog/specs?productId=&locationCode=`; these three keep that split.
+ */
+
+/** Products whose name contains `q` (every product for an empty `q`), each with its industry and sub category. */
+export const searchCatalogue = (q: string): Promise<CatalogueProduct[]> => mock(matchCatalogue(q), 150);
+
+/** Locations a product is priced in. */
+export const listProductLocations = (slug: string): Promise<string[]> => mock(locationsOf(slug), 100);
+
+/** Grades / specifications a product is priced in at one location. */
+export const listProductGrades = (slug: string, location: string): Promise<string[]> => mock(gradesOf(slug, location), 100);
+
 /** "Jane Mary Doe" -> "JD" (first and last word). */
 const initialsOf = (name: string) => {
   const words = name.trim().split(/\s+/).filter(Boolean);

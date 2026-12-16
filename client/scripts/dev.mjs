@@ -1,7 +1,8 @@
 // `npm run dev`: starts the user panel (this folder) and the re-branded UI (../apex-theme-price-intelligence) together.
 //   panel   http://localhost:5173
-//   new UI  internal dev server on NEW_UI_PORT (default 5174); open it through the panel's own address:
-//           http://localhost:5173/dashboard/price-intelligence/index (or via the website, http://localhost:3000/...)
+//   new UI  http://localhost:5174/dashboard/price-intelligence/index   (port: NEW_UI_PORT, default 5174)
+// Same-origin mode (this machine only, off by default): NEW_UI_SAME_ORIGIN=1 in client/.env.local serves the new UI through
+// the panel's own address instead (http://localhost:5173/dashboard/price-intelligence/index, or via the website on :3000).
 // The first run installs the new UI's packages and builds its copy of @procure-resource/ui. Use `npm run dev:panel`
 // to start the panel alone. Ctrl+C stops both; if either one exits, the other is stopped too.
 //
@@ -21,9 +22,12 @@ import { clientDir, ensureNewUiReady, log, newUiDir } from './new-ui.mjs';
 ensureNewUiReady();
 
 const panelPort = process.env.PANEL_PORT ?? '5173';
-const newUiPort = process.env.NEW_UI_PORT ?? '5174';
-
+// client/.env.local is not loaded into process.env by Node, so read it the way Vite does.
 const clientEnv = loadEnv('development', clientDir, '');
+// Same-origin mode (this machine only, NEW_UI_SAME_ORIGIN=1 in client/.env.local): the panel's Vite proxies the new UI, so
+// both UIs are reached on one address and the links between them are relative. Both Vite configs read the flag themselves.
+const sameOrigin = (process.env.NEW_UI_SAME_ORIGIN ?? clientEnv.NEW_UI_SAME_ORIGIN) === '1';
+const newUiPort = process.env.NEW_UI_PORT ?? clientEnv.NEW_UI_PORT ?? '5174';
 const behindNext = (process.env.PANEL_BEHIND_NEXT ?? clientEnv.PANEL_BEHIND_NEXT) === '1';
 const nextSiteUrl = (process.env.NEXT_SITE_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
 
@@ -32,7 +36,7 @@ const panelOrigin = behindNext ? nextSiteUrl : `http://localhost:${panelPort}`;
 const newUiOrigin = `http://localhost:${newUiPort}`;
 
 const newUiUrlForPanel = process.env.VITE_NEW_UI_URL ?? clientEnv.VITE_NEW_UI_URL ?? newUiOrigin;
-const oldUiUrlForNewUi = process.env.VITE_OLD_UI_URL ?? loadEnv('development', newUiDir, 'VITE_').VITE_OLD_UI_URL ?? panelOrigin;
+const oldUiUrlForNewUi = process.env.VITE_OLD_UI_URL ?? loadEnv('development', newUiDir, 'VITE_').VITE_OLD_UI_URL ?? (sameOrigin ? '' : panelOrigin);
 
 const apps = [
   { name: 'panel ', color: '\x1b[36m', cwd: clientDir, args: ['--port', panelPort, '--strictPort'], env: { VITE_NEW_UI_URL: newUiUrlForPanel } },
@@ -78,6 +82,8 @@ for (const { name, color, cwd, args, env } of apps) {
 }
 
 // Vite prints each app's real URL below (the panel moves to the next free port if 5173 is taken).
-log(`starting the panel and the new UI (new UI is served through the panel: /dashboard/price-intelligence/index on the panel's own address)`);
+log(sameOrigin
+  ? 'starting the panel and the new UI (same-origin mode: open /dashboard/price-intelligence/index on the panel or website address)'
+  : `starting the panel and the new UI (open http://localhost:${newUiPort}/dashboard/price-intelligence/index for the new UI)`);
 process.on('SIGINT', () => stopAll(0));
 process.on('SIGTERM', () => stopAll(0));

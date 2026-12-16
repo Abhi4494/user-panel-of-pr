@@ -1,10 +1,12 @@
 /**
  * The re-branded Price Intelligence UI (`apex-theme-price-intelligence`) is a separate app.
  *
- * VITE_NEW_UI_URL is its origin, no trailing slash. Empty (default, dev and production) = same origin: in dev this
- * server proxies the new UI's pages and files to its own dev server (see vite.config.ts), so no second port is opened.
+ * VITE_NEW_UI_URL is its origin, no trailing slash. Empty = same origin (production, where it is served under this
+ * domain). When unset in `npm run dev` it falls back to the new app's dev server on localhost:5174.
+ * Same-origin dev (this machine only): `NEW_UI_SAME_ORIGIN=1` and an empty `VITE_NEW_UI_URL=` in client/.env.local.
  */
-const base = (import.meta.env.VITE_NEW_UI_URL ?? '').replace(/\/+$/, '');
+const configured = import.meta.env.VITE_NEW_UI_URL;
+const base = (configured ?? (import.meta.env.DEV ? 'http://localhost:5174' : '')).replace(/\/+$/, '');
 
 /** Only the text `true` (any case, spaces ignored) turns the toggle on. Unset, empty or anything else keeps it hidden. */
 export function isToggleEnabled(value: string | undefined): boolean {
@@ -46,7 +48,7 @@ export function newUiPath(pathname: string): string {
   return `${NEW_UI_BASE}/explore-products`;
 }
 
-/** Full URL of the matching new UI screen (same origin). */
+/** Full URL of the matching new UI screen (same origin in production, the new app's dev server in `npm run dev`). */
 export function newUiHref(pathname: string): string {
   return `${base}${newUiPath(pathname)}`;
 }
