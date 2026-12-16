@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "node:path";
 
@@ -12,10 +12,14 @@ import path from "node:path";
 export const PROD_BASE = "/panel-assets/new/";
 
 // Standalone app: it owns the whole page, so it may load the library stylesheet (tokens + preflight).
-export default defineConfig(() => {
+export default defineConfig(({ mode }) => {
   const port = Number(process.env.NEW_UI_PORT ?? 5174);
+  // The API token is the old panel's (client/.env*): read it from there instead of keeping a second copy here.
+  const panelEnv = loadEnv(mode, path.resolve(__dirname, "../client"), "VITE_");
+  const apiToken = process.env.VITE_API_AUTH_TOKEN ?? panelEnv.VITE_API_AUTH_TOKEN ?? "";
   return {
   base: PROD_BASE,
+  define: { "import.meta.env.VITE_API_AUTH_TOKEN": JSON.stringify(apiToken) },
   plugins: [react()],
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },

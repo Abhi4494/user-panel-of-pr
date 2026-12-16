@@ -1,7 +1,8 @@
 import { CATEGORIES, CONTINENTS, PRODUCTS, findProduct, type Category, type Continent, type Product } from "@/data/products";
 import { ANALYST_INSIGHTS, CHAT_THREADS, DISRUPTIONS, NEWS_FEED, REPORTS, STORIES, WORKSPACES } from "@/data/content";
 import { buildSeries, type Range, type SeriesPoint } from "@/data/series";
-import { USE_MOCK, http, mock } from "@/lib/http";
+import { USE_MOCK, fileUrl, http, mock } from "@/lib/http";
+import { CURRENT_USER, type CurrentUser } from "@/data/user";
 
 /**
  * Data access for every page. Today every function resolves mock data; when the API is ready replace the
@@ -59,6 +60,30 @@ export function getComparison(slugs: string[], range: Range): Promise<{ product:
 }
 
 export const listCatalogueFacets = () => ({ categories: CATEGORIES, continents: CONTINENTS });
+
+/** "Jane Mary Doe" -> "JD" (first and last word). */
+const initialsOf = (name: string) => {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  return ((words[0]?.[0] ?? "") + (words.length > 1 ? words[words.length - 1]![0]! : "")).toUpperCase() || "?";
+};
+
+/** The signed-in user: `GET /api/v1/user-panel/profile` (same call as the old panel's account menu). */
+export async function getCurrentUser(): Promise<CurrentUser> {
+  if (USE_MOCK) return mock(CURRENT_USER, 150);
+  const { data } = await http.get("/v1/user-panel/profile");
+  const profile = data?.data ?? {};
+  const name = String(profile.Name ?? "").trim() || "My account";
+  const image = typeof profile.Image === "string" ? profile.Image.replace(/^\/+/, "") : "";
+  return {
+    id: String(profile.RegistrationID ?? ""),
+    name,
+    initials: initialsOf(name),
+    // The API has no plan name for users yet; the old panel shows "Customer" too.
+    roleLabel: "Customer",
+    // Only uploaded photos are served; the API's default placeholder is not, so the initials show instead.
+    avatarUrl: image.startsWith("uploaded-files/") ? fileUrl(image) : undefined,
+  };
+}
 
 /** Ends the session. The old panel does the same with `POST /api/v1/user-panel/logout`. */
 export async function logout(): Promise<void> {

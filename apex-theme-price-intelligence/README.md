@@ -68,7 +68,21 @@ The old panel's `/dashboard/pricetrend` redirects to Explore Products.
 
 ## Data
 
-Everything is mock data behind `src/services/priceIntelligence.ts`. To integrate the API, replace each function body
+Every screen reads from `src/services/priceIntelligence.ts`. Screens are moved from mock data to the real API one at a
+time; a function that is wired calls the API when `VITE_USE_MOCK=false` (set in `.env.development`, so `npm run dev` uses
+the real API) and returns mock data otherwise (the hosted preview). The HTTP client (`src/lib/http.ts`) uses the old
+panel's session cookies and `x-auth-token` (read from `client/.env*`), renews an expired session once, and sends the user
+to `/account/login` if that fails.
+
+Wired so far:
+- Current user (`GET /v1/user-panel/profile`) -> header, account menu, Inrity AI greeting.
+- Account screens (`src/pages/account/`, services in `src/services/account.ts`), opened from the account menu: Profile
+  (`/account/profile`), Change Password (`/account/change-password`) and Manage Subscription
+  (`/account/manage-subscription`). Same API calls as the old panel's pages. Help Center still opens the old panel.
+
+Still mock: everything else.
+
+Original note: To integrate the API, replace each function body
 with an `http` call (`src/lib/http.ts`, axios) and keep the signatures; set `VITE_USE_MOCK=false`.
 
 ## Switching between UIs

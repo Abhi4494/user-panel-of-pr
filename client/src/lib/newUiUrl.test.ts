@@ -18,6 +18,12 @@ describe('isToggleEnabled', () => {
 });
 
 describe('newUiPath', () => {
+  it('maps the account screens', () => {
+    expect(newUiPath('/dashboard/profile')).toBe('/dashboard/price-intelligence/account/profile');
+    expect(newUiPath('/dashboard/change-password')).toBe('/dashboard/price-intelligence/account/change-password');
+    expect(newUiPath('/dashboard/managesubscription')).toBe('/dashboard/price-intelligence/account/manage-subscription');
+  });
+
   it('maps the dashboard home to the new dashboard', () => {
     expect(newUiPath('/dashboard/index')).toBe('/dashboard/price-intelligence/index');
     expect(newUiPath('/dashboard/index/')).toBe('/dashboard/price-intelligence/index');
@@ -28,7 +34,7 @@ describe('newUiPath', () => {
   });
 
   it('sends every other screen to Explore Products', () => {
-    for (const path of ['/dashboard/pricetrend', '/dashboard/my-alerts', '/dashboard/profile', '/costmodel/x']) {
+    for (const path of ['/dashboard/pricetrend', '/dashboard/my-alerts', '/costmodel/x']) {
       expect(newUiPath(path)).toBe('/dashboard/price-intelligence/explore-products');
     }
   });

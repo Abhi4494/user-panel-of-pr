@@ -5,6 +5,7 @@ import { SUGGESTIONS, type ChatThread } from "@/data/content";
 import { listChatThreads } from "@/services/priceIntelligence";
 import { useAsync } from "@/lib/useAsync";
 import { mock } from "@/lib/http";
+import { useCurrentUser } from "@/lib/UserContext";
 
 interface Message {
   id: number;
@@ -12,11 +13,11 @@ interface Message {
   text: string;
 }
 
-const GREETING: Message = {
+const greeting = (firstName: string): Message => ({
   id: 0,
   role: "assistant",
-  text: "Hi John 👋 I'm Inrity AI. I can analyze price trends, disruptions, and market intelligence for you. What would you like to explore?",
-};
+  text: `Hi${firstName ? ` ${firstName}` : ""} 👋 I'm Inrity AI. I can analyze price trends, disruptions, and market intelligence for you. What would you like to explore?`,
+});
 
 // Placeholder for the Inrity AI service call (mock).
 async function askInrity(question: string): Promise<string> {
@@ -25,6 +26,8 @@ async function askInrity(question: string): Promise<string> {
 
 export function InrityAiPage() {
   const { data: threads } = useAsync(listChatThreads, []);
+  const { user } = useCurrentUser();
+  const GREETING = useMemo(() => greeting(user?.name.split(" ")[0] ?? ""), [user]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);

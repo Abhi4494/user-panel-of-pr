@@ -3,6 +3,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import { TooltipProvider } from "@procure-resource/ui";
 import { TopNav } from "./TopNav";
 import { SideRail } from "./SideRail";
+import { UserProvider } from "@/lib/UserContext";
 
 /** Persistent chrome: top navigation + slim left rail around every page. */
 export function AppShell() {
@@ -16,6 +17,7 @@ export function AppShell() {
   }, [pathname]);
 
   return (
+    <UserProvider>
     <TooltipProvider delayDuration={150}>
       <div className="flex h-full flex-col">
         <TopNav onOpenMenu={() => setDrawer(true)} />
@@ -27,5 +29,6 @@ export function AppShell() {
         </div>
       </div>
     </TooltipProvider>
+    </UserProvider>
   );
 }

@@ -10,6 +10,12 @@ describe("oldUiPath", () => {
     expect(oldUiPath(paths.product("styrene"))).toBe("/price-trend-dashboard/styrene");
   });
 
+  it("maps the account screens to the old account pages", () => {
+    expect(oldUiPath(paths.profile)).toBe("/dashboard/profile");
+    expect(oldUiPath(paths.changePassword)).toBe("/dashboard/change-password");
+    expect(oldUiPath(paths.manageSubscription)).toBe("/dashboard/managesubscription");
+  });
+
   it("sends every other screen to the old Price Trends dashboard", () => {
     for (const p of [paths.explore, paths.compare, paths.news, paths.disruption, paths.workspace, paths.inrity, paths.trends]) {
       expect(oldUiPath(p)).toBe("/dashboard/pricetrend");

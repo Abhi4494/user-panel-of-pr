@@ -28,12 +28,21 @@ export const UI_VERSION_KEY = 'pi-ui-version';
  */
 export const NEW_UI_BASE = '/dashboard/price-intelligence';
 
+const ACCOUNT_SCREENS: Record<string, string> = {
+  '/dashboard/profile': 'profile',
+  '/dashboard/change-password': 'change-password',
+  '/dashboard/managesubscription': 'manage-subscription',
+};
+
 /** The new UI's screen that matches a panel route (anything without a counterpart opens Explore Products). */
 export function newUiPath(pathname: string): string {
   const path = pathname.toLowerCase().replace(/\/+$/, '') || '/';
   if (path === '/dashboard/index') return `${NEW_UI_BASE}/index`;
   const product = /^\/price-trend-dashboard\/([^/]+)$/.exec(path);
   if (product) return `${NEW_UI_BASE}/price-trends/${product[1]}`;
+  // Account screens exist in the new UI too.
+  const account = ACCOUNT_SCREENS[path];
+  if (account) return `${NEW_UI_BASE}/account/${account}`;
   return `${NEW_UI_BASE}/explore-products`;
 }
 

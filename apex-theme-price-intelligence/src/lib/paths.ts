@@ -16,6 +16,10 @@ export const paths = {
   disruption: `${BASE}/live-disruption`,
   workspace: `${BASE}/my-workspace`,
   inrity: `${BASE}/claight-agent`,
+  /** Account screens (the account menu's Profile / Change Password / Manage Subscription). */
+  profile: `${BASE}/account/profile`,
+  changePassword: `${BASE}/account/change-password`,
+  manageSubscription: `${BASE}/account/manage-subscription`,
 } as const;
 
 /**
@@ -31,6 +35,9 @@ export function oldUiPath(pathname: string): string {
   if (pathname === paths.home) return "/dashboard/index";
   const product = pathname.startsWith(`${paths.trends}/`) ? pathname.slice(paths.trends.length + 1) : "";
   if (product) return `/price-trend-dashboard/${product}`;
+  if (pathname === paths.profile) return "/dashboard/profile";
+  if (pathname === paths.changePassword) return "/dashboard/change-password";
+  if (pathname === paths.manageSubscription) return "/dashboard/managesubscription";
   return "/dashboard/pricetrend";
 }
 
