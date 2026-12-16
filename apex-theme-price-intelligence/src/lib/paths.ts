@@ -20,11 +20,11 @@ export const paths = {
 
 /**
  * Origin of the existing user panel that "Switch to Old Version" opens, no trailing slash.
- * Empty = same origin (production, where both UIs are served under one domain).
- * When unset in `npm run dev` it falls back to the old panel's dev server on localhost:5173.
- * It must be an origin, not a path: a relative URL would stay on this app and bounce straight back.
+ * Empty (default, dev and production) = same origin: both UIs are served from one address, so the old panel's routes
+ * (`/dashboard/index`, ...) are simply relative to wherever this page was opened (the website or the panel's dev server).
+ * Set it only if the old panel lives on a different origin. It must be an origin, not a path.
  */
-const OLD_UI_ORIGIN = ((import.meta.env.VITE_OLD_UI_URL as string | undefined) ?? (import.meta.env.DEV ? "http://localhost:5173" : "")).replace(/\/+$/, "");
+const OLD_UI_ORIGIN = ((import.meta.env.VITE_OLD_UI_URL as string | undefined) ?? "").replace(/\/+$/, "");
 
 /** The old panel's route that matches a route of this app. */
 export function oldUiPath(pathname: string): string {

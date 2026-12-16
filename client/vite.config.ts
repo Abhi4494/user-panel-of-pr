@@ -10,7 +10,7 @@ import tailwindcss from '@tailwindcss/vite';
  */
 export default defineConfig(({ command, mode }) => {
   // API_PROXY_TARGET has no VITE_ prefix: it is only used by this dev server and never reaches the browser bundle.
-  const { API_PROXY_TARGET, PANEL_BEHIND_NEXT } = loadEnv(mode, process.cwd(), '');
+  const { API_PROXY_TARGET, PANEL_BEHIND_NEXT, NEW_UI_PORT } = loadEnv(mode, process.cwd(), '');
   // Dev only: when the panel is proxied through the Next site (same origin), its assets live under /panel-assets/ so they
   // can't collide with Next's own URLs. Enabled by PANEL_BEHIND_NEXT=1 in client/.env.local; unset = plain localhost:5173.
   const behindNext = command === 'serve' && PANEL_BEHIND_NEXT === '1';
@@ -27,6 +27,11 @@ export default defineConfig(({ command, mode }) => {
     cookieDomainRewrite: '',
     cookiePathRewrite: '/',
   };
+
+  // Dev only: the new UI (../apex-theme-price-intelligence) runs on its own Vite server, but is reached THROUGH this one so
+  // both UIs share one origin (localhost:5173, or the website on :3000). Its files live under /panel-assets/new/ and its
+  // pages under /dashboard/price-intelligence; the optional /panel-assets prefix is how Next forwards them in behindNext mode.
+  const newUi = { target: `http://localhost:${NEW_UI_PORT || 5174}`, changeOrigin: true };
 
   return {
     // Production builds also use /panel-assets/ so the panel can be served under the website's domain (the website forwards
@@ -48,6 +53,8 @@ export default defineConfig(({ command, mode }) => {
         '/uploaded-files': apiProxy,
         // News article card images.
         '/newsarticles/files': apiProxy,
+        '/panel-assets/new': newUi,
+        '^(/panel-assets)?/dashboard/price-intelligence(/|\\?|$)': { ...newUi, rewrite: () => '/panel-assets/new/index.html' },
       },
     },
   };
