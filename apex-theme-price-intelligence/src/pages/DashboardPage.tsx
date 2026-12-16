@@ -1,57 +1,50 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, ChevronUp, ExternalLink, FlaskConical, Lock, Search } from "lucide-react";
 import { Button, cn } from "@procure-resource/ui";
 import { DISRUPTIONS } from "@/data/content";
-import { ageLabel, getBookmarks, getDashboardOverview, getReportShowcase, REPORT_LIST_URL, type DashboardOverview, type ReportKind } from "@/services/dashboard";
+import { getBookmarks, getDashboardOverview, getReportShowcase, getTopGainers, REPORT_LIST_URL, type DashboardReport, type ReportKind } from "@/services/dashboard";
 import { useAsync } from "@/lib/useAsync";
 import { paths } from "@/lib/paths";
 import { Sparkline } from "@/components/common/Sparkline";
-import { PageTitle } from "@/components/common/PageTitle";
+import { GainerCarousel } from "@/components/dashboard/GainerCarousel";
+import bookmarkDotPrimary from "@/assets/dashboard/bookmark-dot-1.svg";
+import bookmarkDotViolet from "@/assets/dashboard/bookmark-dot-2.svg";
+import lockIcon from "@/assets/dashboard/icon-lock.svg";
+import searchIcon from "@/assets/dashboard/icon-search.svg";
 
-const BOOKMARK_COLORS = ["#7847DC", "#00A0C7"];
+const BOOKMARK_COLORS = ["#7847DC", "#8B5CF6"];
+const BOOKMARK_DOTS = [bookmarkDotPrimary, bookmarkDotViolet];
 const KIND_LABEL: Record<ReportKind, string> = { PCR: "Production Cost Report", MCR: "Manufacturing Cost Report" };
-const DOTS = ["bg-brand", "bg-emerald-500", "bg-amber-500", "bg-sky-500"];
 const n = (v: number) => v.toLocaleString("en-US");
 
-function SubscriptionsCard({ overview, loading }: { overview: DashboardOverview | undefined; loading: boolean }) {
+/* Figma "Re - Branding" dashboard: white cards with the strong border, 8px radius; purple-tinted surfaces inside. */
+const CARD = "rounded-lg border border-strong bg-white";
+const CARD_LABEL = "text-[11px] font-semibold uppercase tracking-widest text-[#6e3fd0]";
+const PILL_LINK = "inline-flex h-6 items-center gap-3 whitespace-nowrap rounded-full border border-brand px-3.5 text-xs font-semibold text-brand transition-colors hover:bg-brand-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand";
+
+const REPORT_CARD = "relative flex flex-col gap-3 rounded-lg border border-brand-subtle bg-white px-6 py-5 shadow-[0px_14px_30px_-8px_#1e0a4a0f]";
+
+function ReportCard({ report, kind }: { report: DashboardReport; kind: ReportKind }) {
+  const body: ReactNode = (
+    <>
+      <div className={cn("flex items-center gap-2.5", report.locked && "pr-[76px]")}>
+        <span className="shrink-0 rounded-md bg-[#f1ecfe] px-2 py-[3px] text-[11px] font-semibold text-brand-deep" title={KIND_LABEL[kind]}>{kind}</span>
+        <span className="truncate text-[11px] text-ink-muted">{[report.date, report.meta].filter(Boolean).join(" · ")}</span>
+      </div>
+      <h3 className="text-base font-bold leading-[22px] text-ink">{report.title}</h3>
+      <p className="line-clamp-3 text-sm leading-relaxed text-[#4b5563]">{report.blurb}</p>
+      {report.locked && (
+        <span className="absolute right-4 top-[17px] inline-flex items-center gap-[5px] rounded-full border border-brand-subtle bg-white px-2 py-1.5 text-[10px] font-semibold uppercase text-[#3c1998] shadow-[0px_4px_12px_-2px_#1e0a4a14]">
+          <img src={lockIcon} alt="" className="size-2.5" />Locked
+        </span>
+      )}
+    </>
+  );
+  if (!report.url) return <article className={REPORT_CARD}>{body}</article>;
   return (
-    <section className="pi-card p-5" aria-labelledby="subs-h" aria-busy={loading}>
-      <div className="flex items-center gap-3">
-        <span className="grid size-10 place-items-center rounded-xl bg-lavender text-brand"><FlaskConical className="size-5" aria-hidden /></span>
-        <div className="mr-auto">
-          <h2 id="subs-h" className="text-base font-bold text-ink">My Subscriptions</h2>
-          <p className="text-xs text-ink-muted">Active subscriptions</p>
-        </div>
-        <ChevronUp className="size-4 text-ink-muted" aria-hidden />
-      </div>
-      <p className="mt-4 text-5xl font-bold tracking-tight text-ink">
-        {overview ? n(overview.subscriptions) : "…"} <span className="text-sm font-normal text-ink-muted">subscriptions</span>
-      </p>
-      <p className="mt-2 text-xs text-ink-muted">{overview ? `Across ${n(overview.products)} price-tracked materials` : "Loading…"}</p>
-      <div className="mt-4 border-t border-divider pt-3">
-        <div className="flex justify-between"><p className="pi-eyebrow text-brand">Recently added</p><p className="text-[11px] text-ink-muted">Latest</p></div>
-        {overview && overview.recent.length === 0 ? (
-          <p className="mt-2 text-xs text-ink-muted">No active subscriptions yet.</p>
-        ) : (
-          <ul className="mt-2 grid grid-cols-2 gap-2">
-            {(overview?.recent ?? Array.from({ length: 4 }, () => null)).map((r, i) => (
-              <li key={i} className="min-w-0 rounded-lg border border-divider bg-surface-muted px-2.5 py-1.5">
-                {r ? (
-                  <>
-                    <p className="flex items-start gap-1.5 text-xs font-semibold leading-snug text-ink"><span className={cn("mt-1 size-1.5 shrink-0 rounded-full", DOTS[i % DOTS.length])} aria-hidden /><span className="line-clamp-2 break-words" title={r.name}>{r.name}</span></p>
-                    <p className="whitespace-nowrap pl-3 text-[10px] text-ink-muted">{ageLabel(r.startedAt)}</p>
-                  </>
-                ) : (
-                  <div className="h-7 animate-pulse rounded bg-lavender" />
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        <Link to={paths.workspace} className="mt-3 block text-center text-xs font-semibold text-brand hover:underline">{overview ? `View all ${n(overview.subscriptions)} subscriptions →` : "View subscriptions →"}</Link>
-      </div>
-    </section>
+    <a href={report.url} target="_blank" rel="noreferrer" aria-label={`${report.locked ? "View details" : "View report"}: ${report.title} (opens in a new tab)`} className={cn(REPORT_CARD, "transition-colors hover:border-brand/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand")}>
+      {body}
+    </a>
   );
 }
 
@@ -60,6 +53,7 @@ export function DashboardPage() {
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<"PCR" | "MCR">("PCR");
   const overview = useAsync(getDashboardOverview, []);
+  const gainers = useAsync(getTopGainers, []);
   const bookmarks = useAsync(getBookmarks, []);
   const showcase = useAsync(() => getReportShowcase(kind), [kind]);
   const reports = showcase.data?.reports;
@@ -70,72 +64,82 @@ export function DashboardPage() {
   };
 
   return (
-    <div className="w-full space-y-5 p-4 sm:p-6">
-      <PageTitle
-        className="mb-0"
-        title={
-          <>
-            Price <span className="text-brand">Intelligence</span>
-          </>
-        }
-        subtitle="Your subscribed materials, market moves and research in one place"
-      />
+    <div className="flex min-h-full w-full flex-col gap-6 bg-canvas px-3 pb-6 pt-6">
+      <h1 className="sr-only">Price Intelligence</h1>
 
-      <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
-        <section className="pi-card relative grid items-center gap-5 overflow-hidden bg-gradient-to-br from-white via-white to-lavender p-6 md:grid-cols-2" aria-labelledby="hero-h">
-          <div>
-            <p className="pi-eyebrow text-brand">Subscribed materials</p>
-            <h2 id="hero-h" className="mt-2 max-w-sm text-[32px] font-bold leading-tight tracking-tight text-ink">A living workspace built around you</h2>
-            <Button asChild className="mt-4"><Link to={paths.workspace}>My Products</Link></Button>
+      <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-[437fr_289fr_443fr]">
+        <section className="relative flex flex-col overflow-hidden rounded-lg border border-strong bg-gradient-to-r from-[#faf5ff] to-white" aria-labelledby="hero-h">
+          <div className="px-[27px] pt-[21px]">
+            <p className={CARD_LABEL}>Subscribed materials</p>
+            <h2 id="hero-h" className="mt-4 max-w-[440px] text-3xl font-bold text-[#1f2937]">A living workspace built around you</h2>
+            <Button asChild className="mt-5 h-9 w-fit gap-[11px] rounded-[10px] bg-brand bg-gradient-to-b from-white/[0.18] to-white/0 pl-[18px] pr-[23px] text-sm font-semibold shadow-[0px_6px_12px_-2px_#7847db73]">
+              <Link to={paths.workspace}>My Products <span className="text-sm">→</span></Link>
+            </Button>
           </div>
-          <SubscriptionsCard overview={overview.data} loading={overview.loading} />
+          <GainerCarousel gainers={gainers.data} loading={gainers.loading} />
         </section>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <section className="pi-card flex flex-col p-4" aria-label="Market disruption">
-            <p className="pi-eyebrow">Market disruption</p>
-            <p className="text-[11px] text-ink-muted">2 live · 1 critical</p>
-            <p className="mt-2 text-sm text-ink-muted">Prices surge as EU demand tightens battery-grade supply.</p>
-            <ul className="mt-3 space-y-1.5">
+        <section className={cn(CARD, "flex flex-col px-4 pb-3 pt-4")} aria-label="Market disruption">
+          <div className="flex flex-1 flex-col">
+            <p className={CARD_LABEL}>Market disruption</p>
+            <p className="mt-2 text-[11px] uppercase tracking-wide text-[#94a3b8]">2 live · 1 critical</p>
+            <p className="mt-4 text-sm leading-relaxed text-[#64748b]">Prices surge as EU demand tightens battery-grade supply.</p>
+            <ul className="mb-3 mt-3 space-y-1.5">
               {DISRUPTIONS.filter((d) => d.status === "Active").slice(0, 3).map((d) => (
-                <li key={d.id} className="flex items-center gap-2 rounded-lg bg-surface-muted px-2.5 py-1.5 text-xs">
+                <li key={d.id} className="flex items-center gap-2 rounded-lg bg-[#faf7ff] px-2.5 py-1.5 text-xs">
                   <span className={cn("size-1.5 shrink-0 rounded-full", d.severity === "Critical" ? "bg-red-500" : d.severity === "High" ? "bg-orange-500" : "bg-amber-400")} aria-hidden />
-                  <span className="truncate font-medium text-ink">{d.facility}</span>
+                  <span className="truncate font-semibold text-ink">{d.facility}</span>
                   <span className="ml-auto shrink-0 text-ink-muted">{d.product}</span>
                 </li>
               ))}
             </ul>
-            <Link to={paths.disruption} className="mt-auto pt-3 text-xs font-semibold text-brand hover:underline">View disruptions →</Link>
-            <hr className="my-3 border-divider" />
-            <p className="pi-eyebrow">News</p>
-            <p className="mt-1 text-sm font-semibold text-ink">EU announces new tariffs on imported polymers</p>
-            <Link to={paths.news} className="pt-2 text-xs font-semibold text-brand hover:underline">View news →</Link>
+            <Link to={paths.disruption} className={cn(PILL_LINK, "mt-auto self-start")}>View disruptions <span className="text-sm">→</span></Link>
+          </div>
+          <div className="mt-3 border-t border-[#e5e8ed] pt-4">
+            <p className={CARD_LABEL}>News</p>
+            <p className="mt-2 text-lg font-bold leading-snug text-[#1e293b]">EU announces new tariffs on imported polymers</p>
+            <hr className="my-2 border-divider" />
+            <p className="text-[11px] text-[#64748b]">Steel demand climbs in Southeast Asia as construction rebounds.</p>
+            <Link to={paths.news} className={cn(PILL_LINK, "mt-[19px]")}>View all news <span className="text-sm">→</span></Link>
+          </div>
+        </section>
+
+        <div className="flex flex-col gap-2 md:col-span-2 md:grid md:grid-cols-2 md:items-start xl:col-span-1 xl:flex xl:flex-col xl:items-stretch">
+          <section className={cn(CARD, "flex flex-col px-3.5 pb-1 pt-4")} aria-label="Explore products">
+            <p className={CARD_LABEL}>Explore products</p>
+            <h2 className="mt-1 text-lg font-bold text-[#1e293b]">Browse the material universe</h2>
+            <form onSubmit={search} className="relative mt-3.5">
+              <img src={searchIcon} alt="" aria-hidden className="pointer-events-none absolute left-[11px] top-1/2 size-4 -translate-y-1/2" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search products" placeholder='e.g. "recycled aluminium sheet"' className="h-[34px] w-full rounded-lg border border-divider bg-surface-muted pl-[37px] pr-3 text-sm text-ink shadow-[0px_4px_12px_0px_#0000000f] placeholder:text-ink-placeholder focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20" />
+            </form>
+            <div className="mt-auto flex items-center justify-between gap-3 pt-6">
+              <p className="text-[11px] text-[#64748b]">{overview.data ? `${n(overview.data.products)} materials tracked` : "Materials tracked"}</p>
+              <Link to={paths.explore} className="inline-flex h-6 items-center gap-1 whitespace-nowrap text-xs font-semibold text-brand hover:underline">View all products <span className="text-xs">→</span></Link>
+            </div>
           </section>
 
-          <div className="flex flex-col gap-4">
-            <section className="pi-card p-4" aria-label="Explore products">
-              <p className="pi-eyebrow text-brand">Explore products</p>
-              <h2 className="mt-1 text-base font-bold text-ink">Browse the material universe</h2>
-              <form onSubmit={search} className="relative mt-3">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-placeholder" aria-hidden />
-                <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search products" placeholder='e.g. "recycled aluminium sheet"' className="h-9 w-full rounded-lg border border-divider bg-surface-muted pl-9 pr-3 text-xs focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20" />
-              </form>
-              <p className="mt-2 flex justify-between text-[11px] text-ink-muted"><span>{overview.data ? `${n(overview.data.products)} materials tracked` : "Materials tracked"}</span><Link to={paths.explore} className="font-semibold text-brand hover:underline">View all products →</Link></p>
-            </section>
-            <section className="pi-card flex-1 p-4" aria-label="Bookmarks">
-              <div className="flex items-center justify-between"><p className="pi-eyebrow text-brand">Bookmarks</p><span className="rounded-full bg-lavender px-2 py-0.5 text-[10px] font-semibold text-brand-deep">{bookmarks.data ? `${n(bookmarks.data.total)} saved` : "…"}</span></div>
-              <p className="text-[11px] text-ink-muted">Your saved products</p>
+          <section className={cn(CARD, "flex flex-1 flex-col")} aria-label="Bookmarks">
+            <div className="flex items-center justify-between px-5 pb-3.5 pt-[18px]">
+              <div className="flex flex-col gap-0.5 text-[11px]">
+                <p className="font-semibold uppercase tracking-widest text-brand">Bookmarks</p>
+                <p className="text-ink-placeholder">Your saved products</p>
+              </div>
+              <span className="rounded-full bg-brand-subtle px-2 py-[3px] text-[10px] font-semibold uppercase tracking-wide text-brand">{bookmarks.data ? `${n(bookmarks.data.total)} saved` : "…"}</span>
+            </div>
+            <div className="flex flex-1 flex-col justify-center px-5 py-2">
               {bookmarks.data && bookmarks.data.items.length === 0 ? (
-                <p className="mt-3 rounded-lg border border-dashed border-divider p-3 text-center text-xs text-ink-muted">Nothing saved yet. Save a graph from any product to see it here.</p>
+                <p className="rounded-[10px] border border-dashed border-divider p-3 text-center text-xs text-ink-muted">Nothing saved yet. Save a graph from any product to see it here.</p>
               ) : (
-                <div className="mt-2 grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   {(bookmarks.data?.items ?? [null, null]).map((b, i) => (
-                    <div key={b?.id ?? i} className="min-w-0 rounded-lg border border-divider p-2">
+                    <div key={b?.id ?? i} className="flex min-w-0 flex-col gap-2 rounded-[10px] bg-[#faf7ff] p-3">
                       {b ? (
                         <>
-                          <p className="flex items-center gap-1 text-[11px] font-semibold text-ink"><span className="size-1.5 shrink-0 rounded-full" style={{ background: BOOKMARK_COLORS[i % 2] }} aria-hidden /><span className="truncate" title={b.title}>{b.title}</span></p>
-                          <p className="truncate text-[10px] text-ink-muted">{b.subtitle || "\u00a0"}</p>
-                          {b.values.length > 1 ? <Sparkline values={b.values} color={BOOKMARK_COLORS[i % 2]} height={32} fill={false} /> : <div className="h-8" />}
+                          <p className="flex items-center gap-1.5 text-sm font-semibold text-ink"><img src={BOOKMARK_DOTS[i % 2]} alt="" aria-hidden className="size-2.5 shrink-0" /><span className="truncate" title={b.title}>{b.title}</span></p>
+                          <p className="truncate text-[11px] text-ink-placeholder">{b.subtitle || " "}</p>
+                          <div className="h-6 w-[140px] max-w-full">
+                            {b.values.length > 1 && <Sparkline values={b.values} color={BOOKMARK_COLORS[i % 2]} height={24} fill={false} strokeWidth={1.5} />}
+                          </div>
                         </>
                       ) : (
                         <div className="h-[72px] animate-pulse rounded bg-lavender" />
@@ -144,57 +148,41 @@ export function DashboardPage() {
                   ))}
                 </div>
               )}
-              <Button asChild className="mt-3 w-full" size="sm"><Link to={paths.workspace}>View Dashboards →</Link></Button>
-            </section>
-          </div>
+            </div>
+            <div className="mt-auto px-5 pb-4 pt-3">
+              <Button asChild className="h-auto w-full gap-1.5 rounded-[40px] px-4 py-2.5 text-xs font-semibold"><Link to={paths.workspace}>View Dashboards <span>→</span></Link></Button>
+            </div>
+          </section>
         </div>
       </div>
 
-      <section className="pi-card p-5" aria-labelledby="research-h">
+      <section className="rounded-lg border border-divider bg-white px-[26px] pb-7 pt-[21px]" aria-labelledby="research-h">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="pi-eyebrow text-brand">Research</p>
-            <h2 id="research-h" className="text-lg font-bold text-ink">Reports built by analysts, delivered weekly.</h2>
+            <p className={CARD_LABEL}>Research</p>
+            <h2 id="research-h" className="mt-1 text-3xl font-bold text-[#0f172a]">Reports built by analysts, delivered weekly.</h2>
           </div>
-          <div role="group" aria-label="Report type" className="inline-flex rounded-full bg-lavender p-0.5">
+          <div role="group" aria-label="Report type" className="inline-flex items-center rounded-full border border-brand-subtle bg-white p-1.5">
             {(["PCR", "MCR"] as const).map((k) => (
-              <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={cn("rounded-full px-3.5 py-1 text-xs font-semibold", kind === k ? "bg-brand text-white" : "text-brand-deep")}>{KIND_LABEL[k]}</button>
+              <button key={k} type="button" title={KIND_LABEL[k]} aria-pressed={kind === k} onClick={() => setKind(k)} className={cn("rounded-full px-[18px] py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand", kind === k ? "bg-brand text-white" : "text-[#0f172a] hover:bg-brand-subtle")}>{k}<span className="sr-only"> ({KIND_LABEL[k]})</span></button>
             ))}
           </div>
         </div>
-        <div className={cn("mt-4 grid gap-3 transition-opacity md:grid-cols-3", showcase.loading && reports && "opacity-60")} aria-busy={showcase.loading}>
-          {!reports && showcase.loading && Array.from({ length: 6 }, (_, i) => <div key={i} className="h-40 animate-pulse rounded-xl bg-lavender/60" />)}
+        <div className={cn("mt-6 grid gap-2 transition-opacity md:grid-cols-3", showcase.loading && reports && "opacity-60")} aria-busy={showcase.loading}>
+          {!reports && showcase.loading && Array.from({ length: 3 }, (_, i) => <div key={i} className="h-44 animate-pulse rounded-lg bg-lavender/60" />)}
           {showcase.error && !reports && <p className="col-span-full rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">Could not load reports right now. Please try again.</p>}
           {reports?.length === 0 && <p className="col-span-full text-sm text-ink-muted">No reports to show yet.</p>}
-          {reports?.map((r) => (
-            <article key={r.id} className="flex flex-col rounded-xl border border-divider p-3.5">
-              <div className="flex items-center gap-2 text-[10px] text-ink-muted">
-                <span className="rounded bg-lavender px-1.5 py-0.5 font-bold text-brand-deep">{KIND_LABEL[kind]}</span>
-                <span className="truncate">{[r.date, r.meta].filter(Boolean).join(" · ")}</span>
-                {r.locked && <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border border-divider px-1.5 py-0.5 font-semibold uppercase"><Lock className="size-3" aria-hidden />Locked</span>}
-              </div>
-              <h3 className="mt-2 text-sm font-semibold leading-snug text-ink">{r.title}</h3>
-              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-muted">{r.blurb}</p>
-              {r.url && <a href={r.url} target="_blank" rel="noreferrer" className="mt-auto inline-flex items-center gap-1 pt-3 text-xs font-semibold text-brand hover:underline">{r.locked ? "View details" : "View report"} <ExternalLink className="size-3" aria-hidden /></a>}
-            </article>
-          ))}
-          {reports && reports.length > 0 && (
-            <article className="flex flex-col justify-between rounded-xl border border-divider bg-gradient-to-br from-lavender/50 to-white p-3.5">
-              <div>
-                <span className="rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold uppercase text-white">{n(showcase.data?.total ?? 0)}+ reports</span>
-                <h3 className="mt-2 text-sm font-semibold leading-snug text-ink">Explore the full {KIND_LABEL[kind]} library</h3>
-                <p className="mt-1 text-xs leading-relaxed text-ink-muted">Every {KIND_LABEL[kind]} on Procurement Resource, searchable on the store.</p>
-              </div>
-              <a href={REPORT_LIST_URL[kind]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 pt-3 text-xs font-semibold text-brand hover:underline">Explore more <ArrowRight className="size-3" aria-hidden /></a>
-            </article>
-          )}
+          {reports?.map((r) => <ReportCard key={r.id} report={r} kind={kind} />)}
         </div>
+        {reports && reports.length > 0 && (
+          <a href={REPORT_LIST_URL[kind]} target="_blank" rel="noreferrer" className={cn("mt-10 inline-flex text-sm font-semibold text-brand transition-opacity hover:underline", showcase.loading && "opacity-60")}>Browse all {n(showcase.data?.total ?? 0)}+ reports →</a>
+        )}
       </section>
 
-      <section className="grid place-items-center gap-1 rounded-2xl bg-gradient-to-br from-lavender to-lavender-strong px-6 py-12 text-center">
-        <h2 className="text-2xl font-bold tracking-tight text-ink">Stop reacting to the market. Start predicting it.</h2>
-        <p className="text-sm text-ink-muted">Looking for More Products</p>
-        <Button variant="outline" className="mt-3 bg-white">Talk to sales</Button>
+      <section className="flex min-h-[296px] flex-col items-center justify-center gap-6 rounded-lg border border-[#f3f4f6] bg-gradient-to-r from-[#f5f1ff] via-[#ece1fd] to-[#dccdf7] px-6 py-14 text-center sm:px-20">
+        <h2 className="max-w-[780px] text-3xl font-bold text-ink">Stop reacting to the market. Start predicting it.</h2>
+        <p className="max-w-[600px] text-sm leading-relaxed text-[#4b5563]">Looking for More Products</p>
+        <Button variant="outline" className="h-auto rounded-xl border-[1.5px] border-[#ddd0f8] bg-white px-[30px] py-4 text-sm font-semibold text-ink hover:bg-white/80">Talk to sales</Button>
       </section>
     </div>
   );

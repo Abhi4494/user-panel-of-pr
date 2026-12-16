@@ -5,10 +5,11 @@ interface SparklineProps {
   color?: string;
   height?: number;
   fill?: boolean;
+  strokeWidth?: number;
 }
 
 /** Lightweight SVG sparkline (no axes) for cards. */
-export function Sparkline({ values, color = "#7847DC", height = 56, fill = true }: SparklineProps) {
+export function Sparkline({ values, color = "#7847DC", height = 56, fill = true, strokeWidth = 2 }: SparklineProps) {
   const id = useId();
   const w = 200;
   const min = Math.min(...values);
@@ -30,7 +31,7 @@ export function Sparkline({ values, color = "#7847DC", height = 56, fill = true 
           <path d={`${line} L${w},${height} L0,${height} Z`} fill={`url(#${id})`} />
         </>
       )}
-      <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      <path d={line} fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

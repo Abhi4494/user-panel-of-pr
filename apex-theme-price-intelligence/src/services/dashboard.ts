@@ -1,4 +1,6 @@
 import { REPORTS } from "@/data/content";
+import { PRODUCTS } from "@/data/products";
+import { buildSeries } from "@/data/series";
 import { USE_MOCK, http, mock } from "@/lib/http";
 
 /** Dashboard data. Real API when `VITE_USE_MOCK=false`, the mock data otherwise. */
@@ -30,6 +32,38 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
     .sort((a: RecentSubscription, b: RecentSubscription) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
     .slice(0, 4);
   return { subscriptions: Number(d.subscriptionCount) || 0, products: Number(d.productCount) || 0, recent };
+}
+
+export interface TopGainer {
+  slug: string;
+  name: string;
+  region: string;
+  unit: string;
+  price: number;
+  /** Price change in percent (positive for a gainer). */
+  momPct: number;
+  /** Price history, oldest first, for the hero chart; `label` is "Aug 26". */
+  series: { label: string; value: number }[];
+}
+
+/**
+ * Biggest price risers among the products on the user's plan (the same product data and "Movers" rule as Explore Products
+ * and the Price Trends page), best first, each with its price history. Feeds the hero carousel.
+ */
+export function getTopGainers(limit = 3): Promise<TopGainer[]> {
+  const rows = PRODUCTS.filter((p) => !p.locked && p.momPct > 0)
+    .sort((a, b) => b.momPct - a.momPct)
+    .slice(0, limit)
+    .map((p): TopGainer => ({
+      slug: p.slug,
+      name: p.name,
+      region: p.region,
+      unit: p.unit,
+      price: p.price,
+      momPct: p.momPct,
+      series: buildSeries(p.slug, p.price, "3Y").flatMap((pt) => (pt.historical === undefined ? [] : [{ label: pt.label, value: pt.historical }])),
+    }));
+  return mock(rows, 200);
 }
 
 export interface Bookmark { id: number; title: string; subtitle: string; values: number[] }
