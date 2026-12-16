@@ -4,17 +4,39 @@
 //           http://localhost:5173/dashboard/price-intelligence/index (or via the website, http://localhost:3000/...)
 // The first run installs the new UI's packages and builds its copy of @procure-resource/ui. Use `npm run dev:panel`
 // to start the panel alone. Ctrl+C stops both; if either one exits, the other is stopped too.
+//
+// The two apps link to each other ("Try New Dashboard" in the panel, "Switch to Old Version" in the new UI), so each must
+// know the other's real address. This script works it out and passes it down, instead of letting them guess:
+//   - Both ports are strict: a clash stops with an error instead of silently moving to another port.
+//   - Panel behind the Next site (PANEL_BEHIND_NEXT=1, see vite.config.ts): the panel's Vite server only answers under
+//     /panel-assets/, so a browser must reach the panel through the Next site (NEXT_SITE_URL, default http://localhost:3000).
+//     Sending users straight to localhost:5173/<route> shows Vite's "public base URL of /panel-assets/" message.
+//   - An explicit VITE_NEW_UI_URL / VITE_OLD_UI_URL (shell or .env files) always wins over what is worked out here.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { loadEnv } from 'vite';
 import { clientDir, ensureNewUiReady, log, newUiDir } from './new-ui.mjs';
 
 ensureNewUiReady();
 
+const panelPort = process.env.PANEL_PORT ?? '5173';
 const newUiPort = process.env.NEW_UI_PORT ?? '5174';
+
+const clientEnv = loadEnv('development', clientDir, '');
+const behindNext = (process.env.PANEL_BEHIND_NEXT ?? clientEnv.PANEL_BEHIND_NEXT) === '1';
+const nextSiteUrl = (process.env.NEXT_SITE_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
+
+/** The address a browser must use to reach each app. */
+const panelOrigin = behindNext ? nextSiteUrl : `http://localhost:${panelPort}`;
+const newUiOrigin = `http://localhost:${newUiPort}`;
+
+const newUiUrlForPanel = process.env.VITE_NEW_UI_URL ?? clientEnv.VITE_NEW_UI_URL ?? newUiOrigin;
+const oldUiUrlForNewUi = process.env.VITE_OLD_UI_URL ?? loadEnv('development', newUiDir, 'VITE_').VITE_OLD_UI_URL ?? panelOrigin;
+
 const apps = [
-  { name: 'panel ', color: '\x1b[36m', cwd: clientDir, env: {} },
-  { name: 'new-ui', color: '\x1b[35m', cwd: newUiDir, env: { NEW_UI_PORT: newUiPort } },
+  { name: 'panel ', color: '\x1b[36m', cwd: clientDir, args: ['--port', panelPort, '--strictPort'], env: { VITE_NEW_UI_URL: newUiUrlForPanel } },
+  { name: 'new-ui', color: '\x1b[35m', cwd: newUiDir, args: [], env: { NEW_UI_PORT: newUiPort, VITE_OLD_UI_URL: oldUiUrlForNewUi } },
 ];
 
 /** Each app's own Vite, run with this Node (no shell, so it stops cleanly on every OS). Vite does not export its bin, so use the path. */
@@ -34,8 +56,8 @@ function stopAll(code) {
   setTimeout(() => process.exit(code), 300);
 }
 
-for (const { name, color, cwd, env } of apps) {
-  const child = spawn(process.execPath, [viteBin(cwd)], { cwd, env: { ...process.env, FORCE_COLOR: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+for (const { name, color, cwd, args, env } of apps) {
+  const child = spawn(process.execPath, [viteBin(cwd), ...args], { cwd, env: { ...process.env, FORCE_COLOR: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   children.push(child);
 
   const prefix = `${color}[${name}]\x1b[0m `;

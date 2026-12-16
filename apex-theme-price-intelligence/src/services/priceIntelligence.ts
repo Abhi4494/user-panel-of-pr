@@ -1,5 +1,17 @@
 import { CATEGORIES, CONTINENTS, PRODUCTS, findProduct, type Category, type Continent, type Product } from "@/data/products";
-import { ANALYST_INSIGHTS, CHAT_THREADS, DISRUPTIONS, NEWS_FEED, REPORTS, STORIES, WORKSPACES } from "@/data/content";
+import { gradesOf, locationsOf, matchCatalogue, type CatalogueProduct } from "@/data/catalogue";
+import {
+  ANALYST_INSIGHTS,
+  CHAT_THREADS,
+  DISRUPTIONS,
+  DISRUPTION_KPI_BASELINE,
+  DISRUPTION_METHODOLOGY,
+  NEWS_FEED,
+  REPORTS,
+  STORIES,
+  WORKSPACES,
+} from "@/data/content";
+import { buildDisruptionFeed, type DisruptionFeed } from "@/data/disruptions";
 import { buildSeries, type Range, type SeriesPoint } from "@/data/series";
 import { USE_MOCK, fileUrl, http, mock } from "@/lib/http";
 import { CURRENT_USER, type CurrentUser } from "@/data/user";
@@ -92,7 +104,13 @@ export async function logout(): Promise<void> {
 }
 
 export const listInsights = () => mock(ANALYST_INSIGHTS);
-export const listDisruptions = () => mock(DISRUPTIONS);
+/**
+ * Live Disruption page: one call returns the events, the headline KPIs, the filter options and the methodology text
+ * (see `DisruptionFeed`), and the page renders whatever comes back. When the API is ready, return it from
+ * `http.get<DisruptionFeed>(...)` and keep this shape; filtering stays in the browser (`filterDisruptions`).
+ */
+export const getDisruptionFeed = (): Promise<DisruptionFeed> =>
+  mock(buildDisruptionFeed(DISRUPTIONS, DISRUPTION_METHODOLOGY, DISRUPTION_KPI_BASELINE));
 export const listStories = () => mock(STORIES);
 export const listNewsFeed = () => mock(NEWS_FEED);
 export const listWorkspaces = () => mock(WORKSPACES);

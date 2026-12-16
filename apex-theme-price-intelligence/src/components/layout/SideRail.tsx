@@ -1,13 +1,20 @@
 import { NavLink } from "react-router-dom";
-import { Headset, House, LayoutGrid, X } from "lucide-react";
+import { X, type LucideIcon } from "lucide-react";
+// import { House, LayoutGrid } from "lucide-react";
 import { cn } from "@procure-resource/ui";
-import { paths } from "@/lib/paths";
+// import { paths } from "@/lib/paths";
 
-const ITEMS = [
-  { label: "Home", to: paths.home, icon: House },
-  { label: "My Space", to: paths.workspace, icon: LayoutGrid },
-  { label: "Help & support", to: paths.inrity, icon: Headset },
-] as const;
+// Typed explicitly because every item below is commented out (an inferred `as const` empty tuple would make the `.map` callback's
+// params `never`). To bring the buttons back, uncomment them together with the two imports above.
+const ITEMS: readonly { label: string; to: string; icon: LucideIcon }[] = [
+  // { label: "Home", to: paths.home, icon: House },
+  // { label: "My Space", to: paths.workspace, icon: LayoutGrid },
+  // Hidden: "Help & support" opened the Inrity AI chat (md+ screens also have an "Inrity AI" button in the top bar), and the
+  // old panel's Help Center (/dashboard/helpcenter) is still a "Coming soon" page. The account menu keeps its own Help Center row.
+  // To bring it back, uncomment it and re-add the Headset icon to the lucide-react import; its `to` still points at the
+  // Inrity AI chat, so change it first if it should open a help screen.
+  // { label: "Help & support", to: paths.inrity, icon: Headset },
+];
 
 interface SideRailProps {
   /** Mobile drawer state. On md+ the rail is always visible. */

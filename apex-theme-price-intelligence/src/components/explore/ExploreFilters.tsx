@@ -1,4 +1,5 @@
 import { Search, X } from "lucide-react";
+import { cn } from "@procure-resource/ui";
 import { CATEGORIES, CONTINENTS, type Category, type Continent } from "@/data/products";
 import { Chip } from "@/components/common/Chip";
 import type { ExploreQuery } from "@/services/priceIntelligence";
@@ -7,36 +8,39 @@ interface ExploreFiltersProps {
   query: ExploreQuery;
   catalogueTotal: number;
   onChange: (patch: Partial<ExploreQuery>) => void;
+  /** Open the Search Products panel (it takes the place of the filters and the grid). */
+  onOpenSearch: () => void;
 }
 
 const TYPES: ExploreQuery["type"][] = ["All", "Movers", "Losers"];
 
+// Type values follow the reference app's Explore filters: section label 12/700 uppercase (0.3px), pills 11/500.
+const chipText = "text-[11px] font-medium leading-normal";
+
 function Group({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <fieldset className="mt-5">
-      <legend className="pi-eyebrow mb-2">{label}</legend>
+      <legend className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-muted">{label}</legend>
       <div className="flex flex-wrap gap-1.5">{children}</div>
     </fieldset>
   );
 }
 
-export function ExploreFilters({ query, catalogueTotal, onChange }: ExploreFiltersProps) {
+export function ExploreFilters({ query, catalogueTotal, onChange, onOpenSearch }: ExploreFiltersProps) {
   return (
     <aside aria-label="Filters" className="pi-card w-full shrink-0 p-4 lg:w-[250px]">
       <div className="relative">
-        <label htmlFor="explore-search" className="sr-only">
-          Search products
-        </label>
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-placeholder" aria-hidden />
-        <input
+        {/* Opens the Search Products panel. A text filter set from the top bar (?q=) shows here and can be cleared. */}
+        <button
           id="explore-search"
-          type="search"
-          value={query.search}
-          onChange={(e) => onChange({ search: e.target.value })}
-          placeholder="Search reports, categories..."
-          autoComplete="off"
-          className="h-10 w-full rounded-lg border border-strong bg-white pl-9 pr-8 text-sm text-ink placeholder:text-ink-placeholder focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
-        />
+          type="button"
+          onClick={onOpenSearch}
+          aria-label={query.search ? `Search products, filtered by ${query.search}` : "Search products"}
+          className="flex h-10 w-full items-center gap-2 rounded-lg border border-strong bg-white pl-3 pr-8 text-left text-sm hover:border-brand/40 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
+        >
+          <Search className="size-4 shrink-0 text-ink-placeholder" aria-hidden />
+          <span className={cn("truncate", query.search ? "text-ink" : "text-ink-placeholder")}>{query.search || "Search products..."}</span>
+        </button>
         {query.search && (
           <button type="button" aria-label="Clear search" onClick={() => onChange({ search: "" })} className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded text-ink-muted hover:bg-surface-muted">
             <X className="size-3.5" />
@@ -46,7 +50,7 @@ export function ExploreFilters({ query, catalogueTotal, onChange }: ExploreFilte
 
       <Group label="Type">
         {TYPES.map((t) => (
-          <Chip key={t} active={query.type === t} onClick={() => onChange({ type: t })}>
+          <Chip key={t} className={chipText} active={query.type === t} onClick={() => onChange({ type: t })}>
             {t}
           </Chip>
         ))}
@@ -54,7 +58,7 @@ export function ExploreFilters({ query, catalogueTotal, onChange }: ExploreFilte
 
       <Group label="Category">
         {(["All", ...CATEGORIES] as ("All" | Category)[]).map((c) => (
-          <Chip key={c} active={query.category === c} onClick={() => onChange({ category: c })}>
+          <Chip key={c} className={chipText} active={query.category === c} onClick={() => onChange({ category: c })}>
             {c}
           </Chip>
         ))}
@@ -62,7 +66,7 @@ export function ExploreFilters({ query, catalogueTotal, onChange }: ExploreFilte
 
       <Group label="Continent">
         {(["All", ...CONTINENTS] as ("All" | Continent)[]).map((c) => (
-          <Chip key={c} active={query.continent === c} onClick={() => onChange({ continent: c })}>
+          <Chip key={c} className={chipText} active={query.continent === c} onClick={() => onChange({ continent: c })}>
             {c}
           </Chip>
         ))}

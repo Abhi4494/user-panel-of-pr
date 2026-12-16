@@ -54,7 +54,7 @@ export function TopNav({ onOpenMenu }: TopNavProps) {
             key={tab.to}
             to={tab.to}
             className={cn(
-              "rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+              "rounded-lg px-3 py-1.5 text-[13px] font-medium leading-normal transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
               isActive(tab) ? "bg-lavender-strong text-brand-deep" : "text-ink-muted hover:bg-surface-muted hover:text-ink",
             )}
           >

@@ -23,3 +23,36 @@ export function formatShortDate(iso: string): string {
 export function clamp(n: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, n));
 }
+
+/** 850 -> "850 kt/yr", 1200 -> "1.2 Mt/yr" (capacity given in kt per year). */
+export function formatCapacity(ktpa: number): string {
+  if (ktpa >= 1000) return `${(ktpa / 1000).toFixed(1)} Mt/yr`;
+  return `${Math.round(ktpa)} kt/yr`;
+}
+
+/** 740 -> "740K t/y", 1200 -> "1.2M t/y": the compact form used on the map card. */
+export function formatCapacityShort(ktpa: number): string {
+  if (ktpa >= 1000) return `${(ktpa / 1000).toFixed(1)}M t/y`;
+  return `${Math.round(ktpa)}K t/y`;
+}
+
+/** 0.34 -> "0.34% global". */
+export function formatGlobalShare(pct: number): string {
+  return `${+pct.toFixed(2)}% global`;
+}
+
+/** An ISO timestamp as "just now", "6h ago" or "3d ago". */
+export function formatAgo(iso: string, now = Date.now()): string {
+  const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
+
+/** Whole days -> "today", "1 day ago", "3 days ago". */
+export function formatDaysAgo(days: number): string {
+  if (days <= 0) return "today";
+  return days === 1 ? "1 day ago" : `${days} days ago`;
+}
