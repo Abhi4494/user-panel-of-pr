@@ -27,10 +27,10 @@ export function UserMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-surface-muted" aria-label="Account menu">
-          <span className="grid size-8 place-items-center rounded-full bg-brand text-xs font-semibold text-white">{CURRENT_USER.initials}</span>
+        <button type="button" className="flex items-center gap-2 rounded-lg px-1.5 py-1 font-host hover:bg-surface-muted" aria-label="Account menu">
+          <span className="grid size-8 place-items-center rounded-full bg-brand text-xs font-medium text-white">{CURRENT_USER.initials}</span>
           <span className="hidden text-left leading-tight xl:block">
-            <span className="block text-sm font-semibold text-ink">{CURRENT_USER.name}</span>
+            <span className="block text-sm font-medium text-ink">{CURRENT_USER.name}</span>
             <span className="block text-[11px] text-ink-muted">{CURRENT_USER.roleLabel}</span>
           </span>
           <ChevronDown className="hidden size-4 text-ink-muted xl:block" aria-hidden />

@@ -1,5 +1,17 @@
 import { CATEGORIES, CONTINENTS, PRODUCTS, findProduct, type Category, type Continent, type Product } from "@/data/products";
-import { ANALYST_INSIGHTS, CHAT_THREADS, DISRUPTIONS, NEWS_FEED, REPORTS, STORIES, WORKSPACES } from "@/data/content";
+import { gradesOf, locationsOf, matchCatalogue, type CatalogueProduct } from "@/data/catalogue";
+import {
+  ANALYST_INSIGHTS,
+  CHAT_THREADS,
+  DISRUPTIONS,
+  DISRUPTION_KPI_BASELINE,
+  DISRUPTION_METHODOLOGY,
+  NEWS_FEED,
+  REPORTS,
+  STORIES,
+  WORKSPACES,
+} from "@/data/content";
+import { buildDisruptionFeed, type DisruptionFeed } from "@/data/disruptions";
 import { buildSeries, type Range, type SeriesPoint } from "@/data/series";
 import { USE_MOCK, http, mock } from "@/lib/http";
 
@@ -60,6 +72,20 @@ export function getComparison(slugs: string[], range: Range): Promise<{ product:
 
 export const listCatalogueFacets = () => ({ categories: CATEGORIES, continents: CONTINENTS });
 
+/*
+ * Search Products panel. The reference app calls `catalog/search?q=` (products with their industry and sub category),
+ * `catalog/locations?productId=` and `catalog/specs?productId=&locationCode=`; these three keep that split.
+ */
+
+/** Products whose name contains `q` (every product for an empty `q`), each with its industry and sub category. */
+export const searchCatalogue = (q: string): Promise<CatalogueProduct[]> => mock(matchCatalogue(q), 150);
+
+/** Locations a product is priced in. */
+export const listProductLocations = (slug: string): Promise<string[]> => mock(locationsOf(slug), 100);
+
+/** Grades / specifications a product is priced in at one location. */
+export const listProductGrades = (slug: string, location: string): Promise<string[]> => mock(gradesOf(slug, location), 100);
+
 /** Ends the session. The old panel does the same with `POST /api/v1/user-panel/logout`. */
 export async function logout(): Promise<void> {
   if (USE_MOCK) return mock(undefined, 300);
@@ -67,7 +93,13 @@ export async function logout(): Promise<void> {
 }
 
 export const listInsights = () => mock(ANALYST_INSIGHTS);
-export const listDisruptions = () => mock(DISRUPTIONS);
+/**
+ * Live Disruption page: one call returns the events, the headline KPIs, the filter options and the methodology text
+ * (see `DisruptionFeed`), and the page renders whatever comes back. When the API is ready, return it from
+ * `http.get<DisruptionFeed>(...)` and keep this shape; filtering stays in the browser (`filterDisruptions`).
+ */
+export const getDisruptionFeed = (): Promise<DisruptionFeed> =>
+  mock(buildDisruptionFeed(DISRUPTIONS, DISRUPTION_METHODOLOGY, DISRUPTION_KPI_BASELINE));
 export const listStories = () => mock(STORIES);
 export const listNewsFeed = () => mock(NEWS_FEED);
 export const listWorkspaces = () => mock(WORKSPACES);

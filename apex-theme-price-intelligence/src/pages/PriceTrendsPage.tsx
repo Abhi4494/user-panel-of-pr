@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, Download, Info, Plus, Sparkles } from "lucide-react";
 import {
   Button,
@@ -33,6 +33,9 @@ const COST_SLUGS = ["styrene", "polystyrene", "ethylbenzene", "benzene", "xylene
 const LOCATIONS = ["NW Europe", "China", "India", "USA", "SEA"];
 const GRADES = ["Standard", "Industrial", "99%"];
 
+/** The list plus `value` when it is not in it (a location or grade chosen in the Search Products panel), so the select can show it. */
+const withValue = (list: string[], value: string) => (list.includes(value) ? list : [...list, value]);
+
 function Kpi({ label, value, sub, tone }: { label: string; value: string; sub: string; tone?: "up" | "down" }) {
   return (
     <div className="rounded-lg border border-divider bg-white p-3">
@@ -46,9 +49,12 @@ function Kpi({ label, value, sub, tone }: { label: string; value: string; sub: s
 export function PriceTrendsPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
+  // The Search Products panel opens a product at the location and grade chosen there: /price-trends/<slug>?location=..&grade=..
+  const [params] = useSearchParams();
   const [range, setRange] = useState<Range>("6M");
-  const [location, setLocation] = useState("NW Europe");
-  const [grade, setGrade] = useState("Standard");
+  // `||`, not `??`: an empty value (?location=) must fall back too, because a select item cannot have an empty value.
+  const [location, setLocation] = useState(params.get("location") || "NW Europe");
+  const [grade, setGrade] = useState(params.get("grade") || "Standard");
   const [costView, setCostView] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
 
@@ -102,8 +108,8 @@ export function PriceTrendsPage() {
       <div className="pi-card mb-4 grid gap-3 p-3 sm:grid-cols-3">
         {[
           { id: "f-product", label: "Product", value: slug ?? "styrene", onChange: (v: string) => navigate(paths.product(v)), options: subscribed.map((p) => ({ v: p.slug, l: p.name })) },
-          { id: "f-location", label: "Location", value: location, onChange: setLocation, options: LOCATIONS.map((l) => ({ v: l, l })) },
-          { id: "f-grade", label: "Grade", value: grade, onChange: setGrade, options: GRADES.map((g) => ({ v: g, l: g })) },
+          { id: "f-location", label: "Location", value: location, onChange: setLocation, options: withValue(LOCATIONS, location).map((l) => ({ v: l, l })) },
+          { id: "f-grade", label: "Grade", value: grade, onChange: setGrade, options: withValue(GRADES, grade).map((g) => ({ v: g, l: g })) },
         ].map((f) => (
           <div key={f.id} className="grid gap-1">
             <label htmlFor={f.id} className="text-[11px] font-medium text-ink-muted">

@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Skeleton } from "@procure-resource/ui";
 import { PageTitle } from "@/components/common/PageTitle";
 import { PageNav } from "@/components/common/PageNav";
 import { ExploreFilters } from "@/components/explore/ExploreFilters";
+import { SearchProductsPanel } from "@/components/explore/SearchProductsPanel";
 import { LockedProductCard, ProductCard } from "@/components/explore/ProductCard";
 import { listProducts, type ExploreQuery } from "@/services/priceIntelligence";
 import { useAsync } from "@/lib/useAsync";
@@ -21,6 +22,8 @@ export function ExploreProductsPage() {
     pageSize: PAGE_SIZE,
   });
 
+  const [searchOpen, setSearchOpen] = useState(false);
+
   const { data, loading } = useAsync(() => listProducts(query), [query]);
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -30,12 +33,29 @@ export function ExploreProductsPage() {
   // Any filter change returns to page 1.
   const update = (patch: Partial<ExploreQuery>) => setQuery((q) => ({ ...q, ...patch, page: patch.page ?? 1 }));
 
+  // While the search panel is open it takes the place of the title, the filters and the grid. Closing returns the focus
+  // to the search field that opened it.
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !searchOpen) document.getElementById("explore-search")?.focus();
+    wasOpen.current = searchOpen;
+  }, [searchOpen]);
+
+  if (searchOpen) {
+    return (
+      <div className="w-full p-4 sm:p-6">
+        <SearchProductsPanel onClose={closeSearch} initialText={query.search} />
+      </div>
+    );
+  }
+
   return (
     <div className="w-full p-4 sm:p-6">
       <PageTitle title="Price Analysis" subtitle="Browse and track commodity prices across categories and regions" />
 
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-        <ExploreFilters query={query} catalogueTotal={data?.catalogueTotal ?? 0} onChange={update} />
+        <ExploreFilters query={query} catalogueTotal={data?.catalogueTotal ?? 0} onChange={update} onOpenSearch={() => setSearchOpen(true)} />
 
         <section aria-label="Commodities" className="min-w-0 flex-1">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -54,7 +74,7 @@ export function ExploreProductsPage() {
           )}
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-ink-muted" aria-live="polite">
+            <p className="text-xs leading-normal text-ink-muted" aria-live="polite">
               Showing {from}–{to} of {total} commodities
             </p>
             <PageNav page={query.page} totalPages={totalPages} onChange={(page) => update({ page })} />
