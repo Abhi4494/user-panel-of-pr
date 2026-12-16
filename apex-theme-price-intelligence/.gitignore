@@ -1,0 +1,7 @@
+node_modules
+dist
+coverage
+*.local
+.env
+procure-resource-ui/node_modules
+procure-resource-ui/dist

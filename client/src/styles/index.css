@@ -94,6 +94,31 @@
       opacity: 1;
     }
   }
+
+  /* "Try New Dashboard" pill: a soft glow ring that expands and fades, and the toggle knob nudging sideways. */
+  --animate-attention-glow: attention-glow 2.4s ease-out infinite;
+  --animate-attention-nudge: attention-nudge 2.4s ease-in-out infinite;
+
+  @keyframes attention-glow {
+    0% {
+      box-shadow: 0 0 0 0 rgb(168 139 250 / 0.75);
+    }
+    70%,
+    100% {
+      box-shadow: 0 0 0 12px rgb(168 139 250 / 0);
+    }
+  }
+
+  @keyframes attention-nudge {
+    0%,
+    55%,
+    100% {
+      transform: translateX(0);
+    }
+    72% {
+      transform: translateX(5px);
+    }
+  }
 }
 
 /*

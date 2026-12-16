@@ -1,0 +1,38 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+    background: #f7f7fb;
+    color: #111827;
+  }
+}
+
+@layer components {
+  /* Pill filter chip used across Explore / News / Disruption filters (Re-Branding). */
+  .pi-chip {
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-divider bg-white px-3 py-1 text-sm text-ink transition-colors hover:border-brand/40 hover:bg-lavender;
+  }
+  .pi-chip[data-active="true"] {
+    @apply border-brand/20 bg-lavender-strong font-medium text-brand-deep;
+  }
+  .pi-card {
+    @apply rounded-xl border border-divider bg-white shadow-card;
+  }
+  .pi-eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-wider text-ink-muted;
+  }
+}
+
+/* Thin scrollbars inside panels */
+.pi-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #d1d5db transparent;
+}

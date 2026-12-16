@@ -1,6 +1,7 @@
 import { ChevronLeft, Menu, Search } from 'lucide-react';
 import { Heading } from '@/components/ui/Heading';
 import { NotificationsMenu } from '@/features/dashboard/components/NotificationsMenu';
+import { SwitchToNewUi } from '@/features/dashboard/components/SwitchToNewUi';
 import { ThemeToggle } from '@/features/dashboard/components/ThemeToggle';
 import { topBarButton } from '@/features/dashboard/components/topBarStyles';
 import { WEBSITE_HOME_URL } from '@/lib/websiteUrl';
@@ -44,6 +45,7 @@ export function TopBar({ title, hideTitle = false, menuCollapsed, onToggleMenu, 
       </Heading>
 
       <div className="ml-auto flex items-center gap-1 sm:gap-3">
+        <SwitchToNewUi />
         <a href={WEBSITE_HOME_URL} className="hidden px-2 text-sm whitespace-nowrap text-white/80 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-white md:inline">
           Back to Website
         </a>

@@ -1,0 +1,46 @@
+/**
+ * Route map. The new UI is served under the same path root as the staging Price Intelligence app so a user
+ * who flips "Try New Dashboard" lands on the matching page.
+ */
+export const BASE = "/dashboards/price-intelligence";
+
+export const paths = {
+  home: `${BASE}/index`,
+  explore: `${BASE}/explore-products`,
+  trends: `${BASE}/price-trends`,
+  product: (slug: string) => `${BASE}/price-trends/${slug}`,
+  compare: `${BASE}/compare`,
+  news: `${BASE}/news`,
+  disruption: `${BASE}/live-disruption`,
+  workspace: `${BASE}/my-workspace`,
+  inrity: `${BASE}/claight-agent`,
+} as const;
+
+/**
+ * Origin of the existing user panel that "Switch to Old Version" opens, no trailing slash.
+ * Empty = same origin (production, where both UIs are served under one domain).
+ * When unset in `npm run dev` it falls back to the old panel's dev server on localhost:5173.
+ * It must be an origin, not a path: a relative URL would stay on this app and bounce straight back.
+ */
+const OLD_UI_ORIGIN = ((import.meta.env.VITE_OLD_UI_URL as string | undefined) ?? (import.meta.env.DEV ? "http://localhost:5173" : "")).replace(/\/+$/, "");
+
+/** The old panel's route that matches a route of this app. */
+export function oldUiPath(pathname: string): string {
+  if (pathname === paths.home) return "/dashboard/index";
+  const product = pathname.startsWith(`${paths.trends}/`) ? pathname.slice(paths.trends.length + 1) : "";
+  if (product) return `/price-trend-dashboard/${product}`;
+  return "/dashboard/pricetrend";
+}
+
+/** Full URL of a specific old-panel route (for screens the new UI does not have, e.g. Profile). */
+export function oldUiUrl(path: string): string {
+  return `${OLD_UI_ORIGIN}${path}`;
+}
+
+/** Full URL of the old panel for the current location. */
+export function oldUiHref(pathname: string): string {
+  return `${OLD_UI_ORIGIN}${oldUiPath(pathname)}`;
+}
+
+/** localStorage key shared with the old UI's "Try New Dashboard" button. */
+export const UI_VERSION_KEY = "pi-ui-version";
