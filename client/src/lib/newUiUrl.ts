@@ -22,7 +22,23 @@ export const UI_TOGGLE_ENABLED = isToggleEnabled(import.meta.env.VITE_DISPLAY_UI
 /** Shared with the new UI's "Switch to Old Version" toggle (same key, `old` | `new`). */
 export const UI_VERSION_KEY = 'pi-ui-version';
 
-/** The same route on the new UI: the path and query string are kept as they are. */
-export function newUiHref(pathname: string, search: string): string {
-  return `${base}${pathname}${search}`;
+/**
+ * Where the new UI lives. It has its own prefix inside this panel's `/dashboard` root (the public website forwards
+ * `/dashboard/*` to this deployment, so no website change is needed) and `client/vercel.json` rewrites it to the
+ * new UI's index.html. Keep in step with `BASE` in apex-theme-price-intelligence/src/lib/paths.ts.
+ */
+export const NEW_UI_BASE = '/dashboard/price-intelligence';
+
+/** The new UI's screen that matches a panel route (anything without a counterpart opens Explore Products). */
+export function newUiPath(pathname: string): string {
+  const path = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  if (path === '/dashboard/index') return `${NEW_UI_BASE}/index`;
+  const product = /^\/price-trend-dashboard\/([^/]+)$/.exec(path);
+  if (product) return `${NEW_UI_BASE}/price-trends/${product[1]}`;
+  return `${NEW_UI_BASE}/explore-products`;
+}
+
+/** Full URL of the matching new UI screen (same origin in production, the new app's dev server in `npm run dev`). */
+export function newUiHref(pathname: string): string {
+  return `${base}${newUiPath(pathname)}`;
 }

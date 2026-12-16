@@ -1,8 +1,10 @@
 /**
- * Route map. The new UI is served under the same path root as the staging Price Intelligence app so a user
- * who flips "Try New Dashboard" lands on the matching page.
+ * Route map. The new UI lives under its own prefix inside the panel's `/dashboard` root, because the public website
+ * only forwards the panel's roots (`/dashboard`, `/account`, ...) to this deployment: a prefix outside them would be
+ * answered by the website, not by us. In production Vercel rewrites this prefix to the new UI's index.html
+ * (client/vercel.json); the old panel's links to it are built in client/src/lib/newUiUrl.ts: keep both in step.
  */
-export const BASE = "/dashboards/price-intelligence";
+export const BASE = "/dashboard/price-intelligence";
 
 export const paths = {
   home: `${BASE}/index`,

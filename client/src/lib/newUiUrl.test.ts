@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isToggleEnabled, newUiHref } from '@/lib/newUiUrl';
+import { isToggleEnabled, newUiHref, newUiPath } from '@/lib/newUiUrl';
 
 describe('isToggleEnabled', () => {
   it('is on only for the text "true"', () => {
@@ -17,8 +17,25 @@ describe('isToggleEnabled', () => {
   });
 });
 
+describe('newUiPath', () => {
+  it('maps the dashboard home to the new dashboard', () => {
+    expect(newUiPath('/dashboard/index')).toBe('/dashboard/price-intelligence/index');
+    expect(newUiPath('/dashboard/index/')).toBe('/dashboard/price-intelligence/index');
+  });
+
+  it('maps a product page to the new product page', () => {
+    expect(newUiPath('/price-trend-dashboard/hdpe-hhm5502bn')).toBe('/dashboard/price-intelligence/price-trends/hdpe-hhm5502bn');
+  });
+
+  it('sends every other screen to Explore Products', () => {
+    for (const path of ['/dashboard/pricetrend', '/dashboard/my-alerts', '/dashboard/profile', '/costmodel/x']) {
+      expect(newUiPath(path)).toBe('/dashboard/price-intelligence/explore-products');
+    }
+  });
+});
+
 describe('newUiHref', () => {
-  it('keeps the path and query string as they are', () => {
-    expect(newUiHref('/dashboard/pricetrend', '?q=hdpe')).toMatch(/\/dashboard\/pricetrend\?q=hdpe$/);
+  it('ends with the mapped path', () => {
+    expect(newUiHref('/dashboard/pricetrend')).toMatch(/\/dashboard\/price-intelligence\/explore-products$/);
   });
 });

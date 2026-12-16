@@ -24,7 +24,7 @@ export function SwitchToNewUi() {
     }
     window.setTimeout(() => {
       // Read the location now: the panel navigates without reloading, so it may differ from when this rendered.
-      window.location.assign(newUiHref(window.location.pathname, window.location.search));
+      window.location.assign(newUiHref(window.location.pathname));
     }, 180);
   };
 

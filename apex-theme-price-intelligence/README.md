@@ -11,11 +11,17 @@ Where the Figma has no frame, the staging Price Intelligence app was used as the
 Vite 7 · React 18 · TypeScript 5.9 · Tailwind 3.4 (with the `@procure-resource/ui` preset) · Radix + CVA via
 `@procure-resource/ui` · Recharts · lucide-react · axios · react-router · Vitest · ESLint 9.
 
-## Setup
+## Run it
+
+Normally you do not start this app by hand: **`npm run dev` inside `client/` starts the user panel and this app
+together** (panel on 5173, this app on 5174, set `NEW_UI_PORT` to change it). The first run installs this app's packages and
+builds the library copy automatically. `npm run dev:panel` starts the panel alone. Ctrl+C stops both.
+
+Open the new UI at `http://localhost:5174/dashboard/price-intelligence/index`.
 
 `procure-resource-ui/` is a copy of the shared component library (from `C:\APEX 2.0\procure-resource-ui`, without
-`.git` / `.github`). The app depends on it with `"@procure-resource/ui": "file:./procure-resource-ui"`, so the library
-must be built once before the app:
+`.git` / `.github`). The app depends on it with `"@procure-resource/ui": "file:./procure-resource-ui"`. To run this
+app on its own:
 
 ```bash
 npm run ui:build   # installs + builds ./procure-resource-ui (emits ./procure-resource-ui/dist)
@@ -24,12 +30,28 @@ npm run dev        # http://localhost:5174
 ```
 
 Other scripts: `npm run build`, `npm run type-check`, `npm run lint`, `npm test`.
+After changing the library, rebuild it (`npm --prefix procure-resource-ui run build`): the automatic first-run setup
+only builds it when `procure-resource-ui/dist` is missing.
 
-After changing the library, run `npm --prefix procure-resource-ui run build` again.
+## Deploying (Vercel, Root Directory = `client`)
+
+One Vercel project serves both UIs:
+
+- `npm run build` in `client/` builds the panel, then `client/scripts/build-new-ui.mjs` builds this app and copies it into
+  `client/dist/new/`. The Vercel project needs **Settings > General > "Include source files outside of the Root
+  Directory in the Build Step"** turned on, otherwise the build cannot read this folder (the script says so).
+- This app is built with Vite base `/panel-assets/new/`. The website already forwards `/panel-assets/*` to the
+  deployment, and `client/vercel.json` maps it onto `dist/new/`.
+- `client/vercel.json` rewrites `/dashboard/price-intelligence` and everything below it to `/new/index.html`. The prefix
+  sits inside the panel's `/dashboard` root, which the website already forwards, so no website change is needed.
+  Every other path still serves the panel. Keep `BASE` in `src/lib/paths.ts` and `NEW_UI_BASE` in
+  `client/src/lib/newUiUrl.ts` in step with those rewrites.
+- It runs on mock data (`VITE_USE_MOCK` is not set, mock is the default). The panel's toggle is hidden unless
+  `VITE_DISPLAY_UI_TOGGLE_BUTTON=true` is set for that build.
 
 ## Routes
 
-All under `/dashboards/price-intelligence` (same root as staging):
+All under `/dashboard/price-intelligence`:
 
 | Route | Screen (Figma frame) |
 |---|---|
@@ -64,10 +86,12 @@ in its top bar. Each opens the matching route on the other app and writes `local
   `http://localhost:5173`; empty in production means same origin. Never put a path in it.
 - New-UI route to old-panel route: `/index` → `/dashboard/index`, `/price-trends/<slug>` →
   `/price-trend-dashboard/<slug>`, every other screen → `/dashboard/pricetrend`.
-- This app also redirects those old paths (`/dashboard/index`, `/dashboard/pricetrend`,
-  `/price-trend-dashboard/<slug>`) to its own screens. If both UIs are ever served from one origin, the host/gateway
-  must choose which app answers an old path (for example from the `pi-ui-version` flag), otherwise those redirects
-  would send a "Switch to Old Version" click straight back here.
+- Panel route to new-UI route (built in `client/src/lib/newUiUrl.ts`): `/dashboard/index` →
+  `/dashboard/price-intelligence/index`, `/price-trend-dashboard/<slug>` → `/dashboard/price-intelligence/price-trends/<slug>`,
+  every other panel screen → `/dashboard/price-intelligence/explore-products`.
+- Because the new UI has its own URL prefix, the two UIs never fight over a path: in production Vercel decides by
+  prefix (see Deploying), and no cookie or gateway rule is needed. This app still redirects the panel's old paths to its
+  own screens, which only matters if someone opens them on this app's dev server directly.
 
 ## Known gaps
 
