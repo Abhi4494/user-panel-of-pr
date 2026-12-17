@@ -10,7 +10,12 @@ export const paths = {
   home: `${BASE}/index`,
   explore: `${BASE}/explore-products`,
   trends: `${BASE}/price-trends`,
-  product: (slug: string) => `${BASE}/price-trends/${slug}`,
+  /** The product page is one route; the product, location and currency are query parameters: /price-trends?product=<slug>&location=<code>. */
+  product: (slug: string, extra: Record<string, string | undefined> = {}) => {
+    const query = new URLSearchParams({ product: slug });
+    for (const [key, value] of Object.entries(extra)) if (value) query.set(key, value);
+    return `${BASE}/price-trends?${query}`;
+  },
   compare: `${BASE}/compare`,
   news: `${BASE}/news`,
   disruption: `${BASE}/live-disruption`,
@@ -33,9 +38,12 @@ export const paths = {
 const OLD_UI_ORIGIN = ((import.meta.env.VITE_OLD_UI_URL as string | undefined) ?? (import.meta.env.DEV ? "http://localhost:5173" : "")).replace(/\/+$/, "");
 
 /** The old panel's route that matches a route of this app. */
-export function oldUiPath(pathname: string): string {
+export function oldUiPath(location: string): string {
+  const [pathname = "", query = ""] = location.split("?");
   if (pathname === paths.home) return "/dashboard/index";
-  const product = pathname.startsWith(`${paths.trends}/`) ? pathname.slice(paths.trends.length + 1) : "";
+  const product = pathname === paths.trends ? new URLSearchParams(query).get("product") : pathname.startsWith(`${paths.trends}/`) ? pathname.slice(paths.trends.length + 1) : "";
+  const saved = pathname === paths.trends ? new URLSearchParams(query).get("saved") : null;
+  if (saved) return `/dashboard/savedgraph/${saved}`;
   if (product) return `/price-trend-dashboard/${product}`;
   if (pathname === paths.profile) return "/dashboard/profile";
   if (pathname === paths.changePassword) return "/dashboard/change-password";
@@ -49,8 +57,8 @@ export function oldUiUrl(path: string): string {
 }
 
 /** Full URL of the old panel for the current location. */
-export function oldUiHref(pathname: string): string {
-  return `${OLD_UI_ORIGIN}${oldUiPath(pathname)}`;
+export function oldUiHref(location: string): string {
+  return `${OLD_UI_ORIGIN}${oldUiPath(location)}`;
 }
 
 /** localStorage key shared with the old UI's "Try New Dashboard" button. */

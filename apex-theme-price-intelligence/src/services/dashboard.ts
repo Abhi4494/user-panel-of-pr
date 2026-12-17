@@ -47,10 +47,14 @@ export interface TopGainer {
 }
 
 /**
- * Biggest price risers among the products on the user's plan (the same product data and "Movers" rule as Explore Products
- * and the Price Trends page), best first, each with its price history. Feeds the hero carousel.
+ * Biggest price risers (latest price against about 30 days earlier) among the user's newest active subscriptions, best
+ * first, each with its price history. Feeds the hero carousel. Mock data when `VITE_USE_MOCK` is on.
  */
-export function getTopGainers(limit = 3): Promise<TopGainer[]> {
+export async function getTopGainers(limit = 3): Promise<TopGainer[]> {
+  if (!USE_MOCK) {
+    const { data } = await http.get("/v1/user-panel/top-gainers", { params: { limit } });
+    return (Array.isArray(data?.data) ? data.data : []) as TopGainer[];
+  }
   const rows = PRODUCTS.filter((p) => !p.locked && p.momPct > 0)
     .sort((a, b) => b.momPct - a.momPct)
     .slice(0, limit)

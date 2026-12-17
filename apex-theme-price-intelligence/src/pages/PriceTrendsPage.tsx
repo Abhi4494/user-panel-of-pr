@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowUpRight, Download, Info, Plus, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Download, Info, Plus, Search, Sparkles } from "lucide-react";
 import {
   Button,
   Select,
@@ -14,27 +14,46 @@ import {
   TabsList,
   TabsTrigger,
 } from "@procure-resource/ui";
-import { PRODUCTS } from "@/data/products";
-import { buildSeries, type Range } from "@/data/series";
-import { NEWS_FEED } from "@/data/content";
-import { formatPrice } from "@/lib/format";
+import type { Range, SeriesPoint } from "@/data/series";
+import { formatMoney } from "@/lib/format";
 import { paths } from "@/lib/paths";
-import { getComparison, getProductDetail } from "@/services/priceIntelligence";
+import { NotSubscribedError, getExportRows, getProductTrend, getSeriesPoints, getTrendFilters, sliceRange, type ProductTrend, type TextBlock, type TrendChange, type TrendLink } from "@/services/priceTrend";
+import { downloadCsv } from "@/lib/downloadCsv";
+import { ChartInfoDialog } from "@/components/trends/ChartInfoDialog";
+import { SERIES_COLORS, listSavedGraphs } from "@/services/savedGraphs";
 import { useAsync } from "@/lib/useAsync";
 import { DeltaBadge } from "@/components/common/DeltaBadge";
 import { PageTitle } from "@/components/common/PageTitle";
+import { Notice } from "@/components/common/Notice";
 import { PriceChart, type ChartSeries } from "@/components/common/PriceChart";
 import { RangeToggle } from "@/components/common/RangeToggle";
 import { ActiveDisruptions, AnalystInsights } from "@/components/trends/InsightsPanel";
-import { AddToDashboardDialog } from "@/components/trends/AddToDashboardDialog";
+import { SaveGraphDialog } from "@/components/trends/SaveGraphDialog";
+import { AddSeriesDialog } from "@/components/trends/AddSeriesDialog";
+import type { ExtraSeries } from "@/services/graphBuilder";
+import { SearchProductsPanel } from "@/components/explore/SearchProductsPanel";
+import { RequestProductDialog } from "@/components/account/RequestProductDialog";
 
-const COST_COLORS = ["#7847DC", "#00A0C7", "#00855C", "#E60066", "#D77300", "#C026D3"];
-const COST_SLUGS = ["styrene", "polystyrene", "ethylbenzene", "benzene", "xylene", "toluene"];
-const LOCATIONS = ["NW Europe", "China", "India", "USA", "SEA"];
-const GRADES = ["Standard", "Industrial", "99%"];
+/** The list plus `value` when it is not in it yet (the filters are still loading), so the select can show it. */
+const withValue = (list: { value: string; label: string }[], value: string) => (!value || list.some((o) => o.value === value) ? list : [...list, { value, label: value }]);
 
-/** The list plus `value` when it is not in it (a location or grade chosen in the Search Products panel), so the select can show it. */
-const withValue = (list: string[], value: string) => (list.includes(value) ? list : [...list, value]);
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-08-01" -> "Aug 2026". */
+const monthYear = (iso: string) => (iso ? `${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ""} ${iso.slice(0, 4)}` : "");
+/** Month before `iso`, as "Jul 26". */
+const shortMonth = (iso: string, back = 0) => {
+  const d = new Date(`${iso.slice(0, 7)}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() - back);
+  return `${MONTHS[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}`;
+};
+/** "Q3 2026" for the quarter `back` quarters before `iso`. */
+const quarterOf = (iso: string, back = 0) => {
+  const d = new Date(`${iso.slice(0, 7)}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() - back * 3);
+  return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${d.getUTCFullYear()}`;
+};
+const signed = (c: TrendChange) => (c.percent === null ? "N/A" : `${c.percent > 0 ? "+" : ""}${c.percent}%`);
+const toneOf = (c: TrendChange) => (c.percent === null || c.percent === 0 ? undefined : c.percent > 0 ? ("up" as const) : ("down" as const));
 
 function Kpi({ label, value, sub, tone }: { label: string; value: string; sub: string; tone?: "up" | "down" }) {
   return (
@@ -46,54 +65,193 @@ function Kpi({ label, value, sub, tone }: { label: string; value: string; sub: s
   );
 }
 
+/** "Recent Outlook: ..." -> the short heading before the colon in bold. */
+function Lead({ text }: { text: string }) {
+  const m = /^([^:.]{3,48}):\s+(\S[\s\S]*)$/.exec(text);
+  return m ? <><strong className="font-semibold text-ink">{m[1]}:</strong> {m[2]}</> : <>{text}</>;
+}
+
+/** Paragraphs stay paragraphs. A run of short list items (company names) becomes chips; longer items a bulleted list. */
+function Blocks({ blocks }: { blocks: TextBlock[] }) {
+  const out: React.ReactNode[] = [];
+  for (let i = 0; i < blocks.length; ) {
+    const b = blocks[i]!;
+    if (b.kind === "p") {
+      out.push(<p key={i}><Lead text={b.text} /></p>);
+      i += 1;
+      continue;
+    }
+    const run: TextBlock[] = [];
+    while (i < blocks.length && blocks[i]!.kind === "li") run.push(blocks[i++]!);
+    const short = run.every((r) => r.text.length <= 60);
+    out.push(
+      short ? (
+        <ul key={i} className="flex flex-wrap gap-2">
+          {run.map((r, k) => <li key={k} className="rounded-full border border-divider bg-surface-muted px-3 py-1 text-[13px] font-medium text-ink">{r.text}</li>)}
+        </ul>
+      ) : (
+        <ul key={i} className="space-y-3">
+          {run.map((r, k) => (
+            <li key={k} className="flex gap-3"><span className="mt-2.5 size-1.5 shrink-0 rounded-full bg-brand" aria-hidden /><span><Lead text={r.text} /></span></li>
+          ))}
+        </ul>
+      ),
+    );
+  }
+  return <>{out}</>;
+}
+
+/** The text and link tabs under the chart (`PriceTrendsOtherInfo`, related articles and cost reports). */
+function ContextTabs({ trend }: { trend: ProductTrend }) {
+  const { tabs } = trend;
+  const list: { id: string; label: string; lines?: TextBlock[]; links?: TrendLink[] }[] = [
+    { id: "drivers", label: "Drivers", lines: tabs.drivers },
+    { id: "supply", label: "Supply", lines: tabs.supply },
+    { id: "players", label: "Top Players", lines: tabs.players },
+    { id: "apps", label: "Applications", lines: tabs.applications },
+    { id: "news", label: "News", links: tabs.news },
+    { id: "reports", label: "Production Cost Reports", links: tabs.reports },
+  ];
+  const first = list.find((t) => (t.lines?.length ?? t.links?.length ?? 0) > 0)?.id ?? "drivers";
+  return (
+    <Tabs key={`${trend.slug}-${first}`} defaultValue={first}>
+      <TabsList className="h-auto w-full justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-none border-b border-divider bg-transparent p-0">
+        {list.map((t) => (
+          <TabsTrigger
+            key={t.id}
+            value={t.id}
+            className="-mb-px h-10 shrink-0 rounded-none border-x-0 border-t-0 border-b-2 border-transparent bg-transparent px-4 text-sm font-medium text-ink-muted shadow-none data-[state=active]:border-brand data-[state=active]:bg-transparent data-[state=active]:text-brand-deep data-[state=active]:shadow-none"
+          >
+            {t.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {list.map((t) => (
+        <TabsContent key={t.id} value={t.id} className="mt-4 max-w-4xl space-y-3 text-sm leading-7 text-ink/80">
+          {t.lines && <Blocks blocks={t.lines} />}
+          {t.links?.map((l) => (
+            <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="block rounded-lg border border-divider p-3 hover:border-brand/40 hover:bg-lavender/40">
+              <span className="inline-flex items-center gap-1 font-semibold text-ink">{l.title} <ArrowUpRight className="size-3.5 text-brand" aria-hidden /></span>
+              {l.description && <span className="mt-0.5 block text-xs text-ink-muted">{l.description}</span>}
+            </a>
+          ))}
+          {(t.lines?.length ?? t.links?.length ?? 0) === 0 && <p>No {t.label.toLowerCase()} information is available for {trend.name} yet.</p>}
+        </TabsContent>
+      ))}
+    </Tabs>
+  );
+}
+
+/** Old links `/price-trends/<slug>` keep working: they become `/price-trends?product=<slug>`. */
 export function PriceTrendsPage() {
-  const { slug } = useParams();
+  const { slug: legacySlug } = useParams();
+  const [params, setParams] = useSearchParams();
+  const slug = params.get("product") ?? legacySlug ?? "";
+  if (!slug) return <ProductPicker />;
+  return <ProductTrendPage key={slug} slug={slug} params={params} setParams={setParams} />;
+}
+
+/** `/price-trends` without a product: the Search Products panel, to choose one. */
+function ProductPicker() {
   const navigate = useNavigate();
-  // The Search Products panel opens a product at the location and grade chosen there: /price-trends/<slug>?location=..&grade=..
-  const [params] = useSearchParams();
-  const [range, setRange] = useState<Range>("6M");
-  // `||`, not `??`: an empty value (?location=) must fall back too, because a select item cannot have an empty value.
-  const [location, setLocation] = useState(params.get("location") || "NW Europe");
-  const [grade, setGrade] = useState(params.get("grade") || "Standard");
-  const [costView, setCostView] = useState(false);
+  return (
+    <div className="w-full p-4 sm:p-6">
+      <SearchProductsPanel onClose={() => navigate(paths.explore)} />
+    </div>
+  );
+}
+
+function ProductTrendPage({ slug, params, setParams }: { slug: string; params: URLSearchParams; setParams: ReturnType<typeof useSearchParams>[1] }) {
+  const [range, setRange] = useState<Range>("3M");
   const [addOpen, setAddOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  // Series added with "Compare material" (kept until the product changes).
+  const [added, setAdded] = useState<(ExtraSeries & { points: SeriesPoint[] })[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestDone, setRequestDone] = useState("");
 
-  const detail = useAsync(() => getProductDetail(slug ?? "styrene", range), [slug, range]);
-  const cost = useAsync(() => (costView ? getComparison(COST_SLUGS, range) : Promise.resolve([])), [costView, range]);
+  // The URL holds the filters: /price-trends?product=<slug>&location=<code>&currency=<code>.
+  const locationParam = params.get("location") ?? "";
+  const currencyParam = params.get("currency") ?? "";
+  const setFilter = (key: "location" | "currency", value: string) =>
+    setParams((p) => { p.set(key, value); return p; }, { replace: true });
 
-  const product = detail.data?.product;
-  const subscribed = PRODUCTS.filter((p) => !p.locked);
+  // A saved graph (My Space > View): /price-trends?product=..&saved=<id>. Its other series are drawn on the same chart.
+  const savedId = Number(params.get("saved")) || 0;
+  const saved = useAsync(() => (savedId ? listSavedGraphs().then((all) => all.find((g) => g.id === savedId) ?? null) : Promise.resolve(null)), [savedId]).data;
+  const detail = useAsync(() => getProductTrend(slug, { location: locationParam, currency: currencyParam, ...(savedId ? { savedGraphId: savedId } : {}) }), [slug, locationParam, currencyParam, savedId]);
+  const extraDefs = useMemo(() => (saved ? saved.series.filter((x) => !x.isDefault && x.slug) : []), [saved]);
+  const extraCurrency = currencyParam || saved?.currency || "usd";
+  const extras = useAsync(
+    () => Promise.all(extraDefs.map(async (x) => ({ key: `${x.slug}-${x.locationShortName}`, name: `${x.productName}${x.locationName ? ` (${x.locationName})` : ""}`, points: await getSeriesPoints(x.slug, x.locationShortName, extraCurrency, savedId) }))),
+    [extraDefs, extraCurrency, savedId],
+  ).data;
+  const filters = useAsync(() => getTrendFilters(slug), [slug]).data;
 
-  const series: ChartSeries[] =
-    costView && cost.data?.length
-      ? cost.data.map((c, i) => ({ key: c.product.slug, name: c.product.name, color: COST_COLORS[i % COST_COLORS.length]!, points: c.series }))
-      : detail.data
-        ? [{ key: detail.data.product.slug, name: detail.data.product.name, color: "#7847DC", points: detail.data.series }]
-        : [];
+  const trend = detail.data;
+  const currency = trend?.currency ?? (currencyParam || "usd");
+  // Like the old panel's graph: the chart always holds the whole history; the range buttons only choose how much of it
+  // is in view (the slider under the chart starts there and can be dragged to see the rest).
+  const firstShown = useMemo(() => (trend ? Math.max(0, trend.series.length - sliceRange(trend.series, range).length) : 0), [trend, range]);
+  const notSubscribed = detail.error instanceof NotSubscribedError ? detail.error : null;
 
-  // 52 week range panel (cost view): low/high per material derived from the series.
-  const ranges52 = COST_SLUGS.slice(0, 4).map((s, i) => {
-    const p = PRODUCTS.find((x) => x.slug === s)!;
-    const vals = buildSeries(s, p.price, "1Y").map((pt) => pt.historical).filter((v): v is number => v !== undefined);
-    return { name: p.name, region: p.region, low: Math.min(...vals), high: Math.max(...vals), now: p.price, color: COST_COLORS[i]! };
-  });
+  const series: ChartSeries[] = trend
+    ? [
+        { key: trend.slug, name: saved ? `${trend.name} (${trend.locationName})` : trend.name, color: SERIES_COLORS[0]!, points: trend.series },
+        ...[...(extras ?? []), ...added].filter((x) => x.points.length > 0).map((x, i) => ({ key: x.key, name: x.name, points: x.points, color: SERIES_COLORS[(i + 1) % SERIES_COLORS.length]! })),
+      ]
+    : [];
+
+  const addSeries = async (entries: ExtraSeries[]) => {
+    if (!trend) return;
+    const fresh = entries.filter((e) => e.key !== `${trend.slug}-${trend.location}` && ![...(extras ?? []), ...added].some((x) => x.key === e.key));
+    const loaded = await Promise.all(fresh.map(async (e) => ({ ...e, points: await getSeriesPoints(e.slug, e.locationShortName, currency, 0, trend.unitId) })));
+    setAdded((cur) => [...cur, ...loaded.filter((e) => e.points.length > 0)]);
+    setRange("Max");
+  };
+
+  const download = async () => {
+    if (!trend || downloading) return;
+    setDownloading(true);
+    try {
+      downloadCsv(`${trend.slug}-price-trend.csv`, await getExportRows(trend, trend.series));
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  // The Search Products panel takes the place of the page while it is open, like on Explore Products.
+  if (searchOpen) {
+    return (
+      <div className="w-full p-4 sm:p-6">
+        <SearchProductsPanel onClose={() => setSearchOpen(false)} />
+      </div>
+    );
+  }
+
+  const fieldClass = "flex h-9 w-full items-center rounded-md border border-input bg-white px-3 text-sm";
+  const locations = withValue(filters?.locations ?? [], trend?.location ?? locationParam);
+  const currencies = withValue((filters?.currencies ?? []).map((c) => ({ value: c, label: c.toUpperCase() })), currency);
 
   return (
     <div className="w-full p-4 sm:p-6">
       <PageTitle
         leading={
-          <Link to={paths.explore} className="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">
+          <Link to={saved ? paths.workspace : paths.explore} className="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">
             <ArrowLeft className="size-4" aria-hidden /> Back
           </Link>
         }
-        title={product ? product.name : <Skeleton className="h-8 w-48" />}
-        subtitle={`Spot Price · USD per ${product?.unit === "MMBtu" ? "MMBtu" : "tonne"}`}
+        title={saved?.title ?? (trend ? trend.name : notSubscribed?.target?.productName || <Skeleton className="h-8 w-48" />)}
+        subtitle={trend ? `${saved ? `${trend.name} · ` : ""}Spot Price · ${currency.toUpperCase()} per ${trend.unit.toLowerCase()}` : undefined}
         actions={
           <>
-            <Button variant="outline" size="sm" onClick={() => navigate(paths.compare)} className="border-brand/40 text-brand hover:bg-lavender hover:text-brand-deep">
+            <Button variant="outline" size="sm" onClick={() => setCompareOpen(true)} disabled={!trend} className="border-brand/40 text-brand hover:bg-lavender hover:text-brand-deep">
               <Plus aria-hidden /> Compare material
             </Button>
-            <Button size="sm" onClick={() => setAddOpen(true)}>
+            <Button size="sm" onClick={() => setAddOpen(true)} disabled={!trend}>
               Add to Dashboard
             </Button>
             <Button asChild size="icon" className="size-9 bg-gradient-to-br from-inrity-from to-inrity-to" aria-label="Ask Inrity AI">
@@ -105,31 +263,56 @@ export function PriceTrendsPage() {
         }
       />
 
-      <div className="pi-card mb-4 grid gap-3 p-3 sm:grid-cols-3">
-        {[
-          { id: "f-product", label: "Product", value: slug ?? "styrene", onChange: (v: string) => navigate(paths.product(v)), options: subscribed.map((p) => ({ v: p.slug, l: p.name })) },
-          { id: "f-location", label: "Location", value: location, onChange: setLocation, options: withValue(LOCATIONS, location).map((l) => ({ v: l, l })) },
-          { id: "f-grade", label: "Grade", value: grade, onChange: setGrade, options: withValue(GRADES, grade).map((g) => ({ v: g, l: g })) },
-        ].map((f) => (
-          <div key={f.id} className="grid gap-1">
-            <label htmlFor={f.id} className="text-[11px] font-medium text-ink-muted">
-              {f.label}
-            </label>
-            <Select value={f.value} onValueChange={f.onChange}>
-              <SelectTrigger id={f.id} className="h-9">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {f.options.map((o) => (
-                  <SelectItem key={o.v} value={o.v}>
-                    {o.l}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+      <div className="pi-card mb-4 grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.2fr_1fr_1fr_0.8fr]">
+        <div className="grid gap-1">
+          <label htmlFor="f-search" className="text-[11px] font-medium text-ink-muted">Search</label>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" aria-hidden />
+            <input id="f-search" type="text" readOnly placeholder="Search products..." onFocus={() => setSearchOpen(true)} onClick={() => setSearchOpen(true)} className={`${fieldClass} cursor-pointer pl-9 placeholder:text-ink-muted`} />
           </div>
-        ))}
+        </div>
+        <div className="grid gap-1">
+          <span className="text-[11px] font-medium text-ink-muted">Product</span>
+          <div className={`${fieldClass} bg-surface-muted font-medium text-ink`} aria-label="Product">
+            <span className="truncate">{trend?.name ?? notSubscribed?.target?.productName ?? "Loading..."}</span>
+          </div>
+        </div>
+        <div className="grid gap-1">
+          <label htmlFor="f-location" className="text-[11px] font-medium text-ink-muted">Location</label>
+          <Select value={trend?.location ?? locationParam} onValueChange={(v) => setFilter("location", v)} disabled={locations.length === 0}>
+            <SelectTrigger id="f-location" className="h-9"><SelectValue placeholder="Location" /></SelectTrigger>
+            <SelectContent>
+              {locations.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="grid gap-1">
+          <span className="text-[11px] font-medium text-ink-muted">Grade / Specification</span>
+          {/* Provision: the database has no grades yet (see listProductGrades), so there is nothing to choose. */}
+          <div className={`${fieldClass} bg-surface-muted text-ink-muted`} aria-label="Grade, not available yet">Not specified</div>
+        </div>
+        <div className="grid gap-1">
+          <label htmlFor="f-currency" className="text-[11px] font-medium text-ink-muted">Currency</label>
+          <Select value={currency} onValueChange={(v) => setFilter("currency", v)} disabled={currencies.length === 0}>
+            <SelectTrigger id="f-currency" className="h-9"><SelectValue placeholder="Currency" /></SelectTrigger>
+            <SelectContent>
+              {currencies.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
+
+      {requestDone && <Notice kind="success" className="mb-3">{requestDone}</Notice>}
+      {notSubscribed && (
+        <div className="pi-card mb-4 grid place-items-center gap-3 p-10 text-center">
+          <p className="text-base font-semibold text-ink">You do not have access to {notSubscribed.target?.productName ?? "this product"}{notSubscribed.target?.locationName ? ` in ${notSubscribed.target.locationName}` : ""}.</p>
+          <p className="text-sm text-ink-muted">Request a subscription and our team will get back to you.</p>
+          {notSubscribed.target && <Button onClick={() => setRequestOpen(true)}>Request access</Button>}
+        </div>
+      )}
+      {detail.error && !notSubscribed && !trend && (
+        <p className="pi-card mb-4 p-4 text-sm text-red-700" role="alert">We could not load this product right now. Please try again.</p>
+      )}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-4">
@@ -137,131 +320,58 @@ export function PriceTrendsPage() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="rounded bg-brand px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">+ Top gainer</span>
-                  <span className="text-xs text-ink-muted">Last 24h</span>
+                  <span className="text-xs text-ink-muted">{trend ? `Latest price${trend.priceDate ? ` · ${monthYear(trend.priceDate)}` : ""}${trend.locationName ? ` · ${trend.locationName}` : ""}` : "Latest price"}</span>
                 </div>
                 <p className="mt-2 text-3xl font-bold tracking-tight text-ink">
-                  {product ? formatPrice(product.price) : "—"} <span className="text-sm font-normal text-ink-muted">/metric ton</span>
-                  {product && <DeltaBadge value={product.momPct} mode="price" suffix="" className="ml-2 align-middle" />}
+                  {trend ? formatMoney(trend.price, currency) : "—"} <span className="text-sm font-normal text-ink-muted">/{trend ? trend.unit.toLowerCase() : "metric ton"}</span>
+                  {trend && trend.month.percent !== null && <DeltaBadge value={trend.month.percent} mode="price" suffix="" className="ml-2 align-middle" />}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Button variant={costView ? "default" : "outline"} size="sm" onClick={() => setCostView((v) => !v)} aria-pressed={costView} className={costView ? "" : "border-brand/40 text-brand hover:bg-lavender hover:text-brand-deep"}>
-                  Cost Breakdown
-                </Button>
                 <RangeToggle value={range} onChange={setRange} />
-                <Button variant="outline" size="icon" className="size-8" aria-label="Download data">
+                <Button variant="outline" size="icon" className="size-8" aria-label="Download data" onClick={download} disabled={!trend || downloading}>
                   <Download />
                 </Button>
-                <Button variant="outline" size="icon" className="size-8" aria-label="Chart information">
+                <Button variant="outline" size="icon" className="size-8" aria-label="Chart information" onClick={() => setInfoOpen(true)} disabled={!trend}>
                   <Info />
                 </Button>
               </div>
             </div>
 
-            {costView && (
+            <div className="mt-3">
+              {detail.loading && !detail.data ? <Skeleton className="h-[320px]" /> : <PriceChart series={series} height={320} currency={currency} brush startIndex={firstShown} />}
+            </div>
+            {series.length > 1 && (
               <ul className="mt-3 flex flex-wrap gap-2" aria-label="Series">
-                {series.map((s) => (
-                  <li key={s.key} className="inline-flex items-center gap-1.5 rounded-full border border-divider px-2.5 py-1 text-xs text-ink">
-                    <span className="size-2 rounded-full" style={{ background: s.color }} aria-hidden />
-                    {s.name}
+                {series.map((x) => (
+                  <li key={x.key} className="inline-flex items-center gap-1.5 rounded-full border border-divider px-2.5 py-1 text-xs text-ink">
+                    <span className="size-2 rounded-full" style={{ background: x.color }} aria-hidden />
+                    {x.name}
+                    {added.some((a) => a.key === x.key) && (
+                      <button type="button" aria-label={`Remove ${x.name}`} className="ml-0.5 text-ink-muted hover:text-red-600" onClick={() => setAdded((cur) => cur.filter((a) => a.key !== x.key))}>×</button>
+                    )}
                   </li>
                 ))}
               </ul>
             )}
-
-            <div className="mt-3">
-              {detail.loading && !detail.data ? <Skeleton className="h-[320px]" /> : <PriceChart series={series} height={costView ? 360 : 320} />}
-            </div>
             <div className="mt-2 flex items-center gap-4 text-[11px] text-ink-muted">
               <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-5 bg-brand" aria-hidden /> Historical</span>
               <span className="inline-flex items-center gap-1.5"><span className="w-5 border-t-2 border-dashed border-brand" aria-hidden /> Forecast</span>
             </div>
           </section>
 
-          {!costView && product && (
+          {trend && (
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <Kpi label="Current price" value={formatPrice(product.price)} sub="Aug 2026" />
-              <Kpi label="MoM change" value={`${product.momPct > 0 ? "+" : ""}${product.momPct}%`} sub="Jul 26 → Aug 26" tone={product.momPct > 0 ? "up" : "down"} />
-              <Kpi label="QoQ change" value={`${product.qoqPct > 0 ? "+" : ""}${product.qoqPct}%`} sub="Q2 2026 → Q3 2026" tone={product.qoqPct > 0 ? "up" : "down"} />
-              <Kpi label="Forecasted price" value={formatPrice(detail.data?.forecastedPrice ?? product.price)} sub="Dec 2026" />
+              <Kpi label="Current price" value={formatMoney(trend.price, currency)} sub={monthYear(trend.priceDate)} />
+              <Kpi label="MoM change" value={signed(trend.month)} sub={trend.priceDate ? `${shortMonth(trend.priceDate, 1)} → ${shortMonth(trend.priceDate)}` : ""} tone={toneOf(trend.month)} />
+              <Kpi label="QoQ change" value={signed(trend.quarter)} sub={trend.priceDate ? `${quarterOf(trend.priceDate, 1)} → ${quarterOf(trend.priceDate)}` : ""} tone={toneOf(trend.quarter)} />
+              <Kpi label="Forecasted price" value={trend.forecastedPrice === null ? "N/A" : formatMoney(trend.forecastedPrice, currency)} sub={trend.forecastDate ? monthYear(trend.forecastDate) : "No forecast"} />
             </div>
           )}
 
-          {costView ? (
-            <section className="pi-card p-4" aria-labelledby="w52">
-              <h2 id="w52" className="text-sm font-semibold text-ink">
-                52 Week Range
-              </h2>
-              <ul className="mt-3 grid gap-4 sm:grid-cols-2">
-                {ranges52.map((r) => {
-                  const pos = ((r.now - r.low) / (r.high - r.low || 1)) * 100;
-                  return (
-                    <li key={r.name}>
-                      <div className="flex justify-between text-xs">
-                        <span className="font-medium text-ink">
-                          {r.name} <span className="text-ink-muted">· {r.region}</span>
-                        </span>
-                        <span className="font-semibold text-ink">{formatPrice(r.now, { decimals: 0 })}</span>
-                      </div>
-                      <div className="relative mt-2 h-1.5 rounded-full bg-gradient-to-r from-red-400 via-amber-300 to-emerald-400">
-                        <span className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-ink shadow" style={{ left: `${Math.min(Math.max(pos, 4), 96)}%` }} aria-hidden />
-                      </div>
-                      <div className="mt-1 flex justify-between text-[10px] text-ink-muted">
-                        <span>Low {formatPrice(r.low, { decimals: 0 })}</span>
-                        <span>High {formatPrice(r.high, { decimals: 0 })}</span>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-              <Button asChild variant="outline" size="sm" className="mt-4 w-full border-dashed border-brand/40 text-brand hover:bg-lavender hover:text-brand-deep">
-                <Link to={paths.compare}>
-                  <Plus aria-hidden /> Compare more material
-                </Link>
-              </Button>
-            </section>
-          ) : (
-            <section className="pi-card p-4" aria-label="Market context">
-              <Tabs defaultValue="drivers">
-                <TabsList className="h-9 bg-surface-muted">
-                  {[
-                    ["news", "News"],
-                    ["drivers", "Drivers"],
-                    ["suppliers", "Suppliers"],
-                    ["players", "Top Players"],
-                    ["apps", "Applications"],
-                  ].map(([v, l]) => (
-                    <TabsTrigger key={v} value={v!} className="text-xs data-[state=active]:text-brand-deep">
-                      {l}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-                <TabsContent value="news" className="mt-3 space-y-3">
-                  {NEWS_FEED.map((n) => (
-                    <article key={n.id}>
-                      <p className="text-[11px] font-bold uppercase tracking-wide text-brand">{n.tag} <span className="font-normal normal-case text-ink-muted">· {n.meta}</span></p>
-                      <h3 className="mt-0.5 text-sm font-semibold text-ink">{n.title}</h3>
-                      <p className="mt-1 text-sm leading-relaxed text-ink-muted">{n.body}</p>
-                    </article>
-                  ))}
-                </TabsContent>
-                <TabsContent value="drivers" className="mt-3 space-y-2 text-sm leading-relaxed text-ink-muted">
-                  <p>The primary use of {product?.name ?? "this material"} is in the production of synthetic rubber and plastics, so demand follows downstream tyre, packaging and consumer-goods output.</p>
-                  <p>It is used in polymerisation processes such as polybutadiene and styrene-butadiene copolymers. Feedstock costs and cracker run-rates are the main short-term price drivers.</p>
-                  <p>Upstream, it is derived from naphtha cracking and can be converted to intermediates used as fuel additives, which links its price to energy markets.</p>
-                </TabsContent>
-                {["suppliers", "players", "apps"].map((v) => (
-                  <TabsContent key={v} value={v} className="mt-3 text-sm text-ink-muted">
-                    Detailed {v === "players" ? "top player" : v} data for {product?.name ?? "this material"} is available on the Pro plan.
-                    <Link to={paths.inrity} className="ml-1 inline-flex items-center gap-0.5 font-medium text-brand hover:underline">
-                      Ask Inrity <ArrowUpRight className="size-3.5" aria-hidden />
-                    </Link>
-                  </TabsContent>
-                ))}
-              </Tabs>
-            </section>
-          )}
+          <section className="pi-card p-4" aria-label="Market context">
+            {trend ? <ContextTabs trend={trend} /> : <Skeleton className="h-32" />}
+          </section>
         </div>
 
         <div className="space-y-4">
@@ -270,7 +380,33 @@ export function PriceTrendsPage() {
         </div>
       </div>
 
-      <AddToDashboardDialog open={addOpen} onOpenChange={setAddOpen} productName={product?.name ?? "this product"} />
+      {trend && (
+        <>
+          <AddSeriesDialog open={compareOpen} onOpenChange={setCompareOpen} unitId={trend.unitId} onAdd={addSeries} />
+          <SaveGraphDialog
+            open={addOpen}
+            onOpenChange={setAddOpen}
+            graphName={saved?.title ?? trend.name}
+            graph={{
+              unitId: trend.unitId,
+              currency: trend.currency,
+              series: [
+                { productId: trend.id, locationId: trend.locationId, isDefault: true },
+                ...extraDefs.map((x) => ({ productId: x.productId, locationId: x.locationId, isDefault: false })),
+                ...added.map((x) => ({ productId: x.productId, locationId: x.locationId, isDefault: false })),
+              ],
+            }}
+          />
+        </>
+      )}
+      {trend && <ChartInfoDialog open={infoOpen} onOpenChange={setInfoOpen} info={trend.info} price={trend.price} unit={trend.unit} currency={currency} />}
+      <RequestProductDialog
+        open={requestOpen}
+        onOpenChange={setRequestOpen}
+        onRaised={setRequestDone}
+        initialProduct={notSubscribed?.target ? { id: notSubscribed.target.productId, name: notSubscribed.target.productName } : undefined}
+        initialLocation={notSubscribed?.target?.locationId ? { id: notSubscribed.target.locationId, name: notSubscribed.target.locationName ?? "" } : undefined}
+      />
     </div>
   );
 }

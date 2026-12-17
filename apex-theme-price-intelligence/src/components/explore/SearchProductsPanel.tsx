@@ -5,7 +5,9 @@ import { Button, RadioGroup, RadioGroupItem, Skeleton, cn } from "@procure-resou
 import type { CatalogueProduct } from "@/data/catalogue";
 import { paths } from "@/lib/paths";
 import { useAsync } from "@/lib/useAsync";
-import { listProductGrades, listProductLocations, searchCatalogue } from "@/services/priceIntelligence";
+import { RequestProductDialog } from "@/components/account/RequestProductDialog";
+import { Notice } from "@/components/common/Notice";
+import { listProductGrades, listProductLocations, searchCatalogue, type PanelChoice } from "@/services/priceIntelligence";
 
 /** Same threshold as the reference app: shorter text does not narrow the lists. */
 const MIN_QUERY = 3;
@@ -15,8 +17,6 @@ interface Option {
   label: string;
   /** Number of matching products under this option (shown while a search is active). */
   count?: number;
-  /** Premium product: listed, but it cannot be chosen. */
-  locked?: boolean;
 }
 
 /** Distinct values of `key` over `rows`, in first-seen order, each with how many rows carry it. */
@@ -43,7 +43,7 @@ function Column({ title, icon: Icon, options, value, onChange, empty, loading, s
   const headingId = useId();
 
   return (
-    <section aria-labelledby={headingId} className="flex min-h-0 min-w-0 flex-col gap-3 rounded-2xl bg-brand-subtle px-3.5 py-4">
+    <section aria-labelledby={headingId} className="flex max-h-[22rem] min-h-0 min-w-0 flex-col gap-3 rounded-2xl bg-brand-subtle px-3.5 py-4 lg:max-h-none">
       <header className="flex items-center justify-between gap-2">
         {/* Type values follow the reference app's columns: title 11/700 uppercase (0.025em), count 10/600, options 12/400. */}
         <h3 id={headingId} className="flex items-center gap-2 text-[11px] font-bold uppercase leading-normal tracking-wide text-ink">
@@ -66,7 +66,7 @@ function Column({ title, icon: Icon, options, value, onChange, empty, loading, s
           <p className="px-1 pt-6 text-center text-xs text-ink-muted">{empty}</p>
         )
       ) : (
-        <RadioGroup aria-labelledby={headingId} value={value ?? ""} onValueChange={onChange} className="pi-scroll min-h-0 flex-1 content-start gap-1 overflow-y-auto">
+        <RadioGroup aria-labelledby={headingId} value={value ?? ""} onValueChange={onChange} className="pi-scroll min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-1 overflow-y-auto overflow-x-hidden pr-1">
           {options.map((o) => {
             const selected = o.value === value;
             return (
@@ -75,19 +75,16 @@ function Column({ title, icon: Icon, options, value, onChange, empty, loading, s
                 className={cn(
                   "flex cursor-pointer items-center gap-2.5 rounded-lg border-2 border-transparent bg-white/60 p-2 text-xs text-ink transition-colors hover:bg-white",
                   selected && "border-brand bg-white",
-                  o.locked && "cursor-not-allowed text-ink-muted hover:bg-white/60",
                 )}
               >
                 <span className="relative grid size-5 shrink-0 place-items-center">
                   <RadioGroupItem
                     value={o.value}
-                    disabled={o.locked}
                     className="h-5 w-5 border-[1.5px] border-strong bg-white data-[state=checked]:border-brand data-[state=checked]:bg-brand [&_svg]:hidden"
                   />
                   {selected && <Check className="pointer-events-none absolute size-3 text-white" aria-hidden />}
                 </span>
                 <span className="min-w-0 flex-1 break-words leading-tight">{o.label}</span>
-                {o.locked && <span className="rounded bg-lavender px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-brand-deep">Premium</span>}
                 {showCounts && o.count !== undefined && <span className="text-[11px] text-ink-muted">{o.count}</span>}
               </label>
             );
@@ -143,17 +140,25 @@ export function SearchProductsPanel({ onClose, initialText }: SearchProductsPane
   const matches = useMemo(() => found.data ?? [], [found.data]);
 
   // Results carry the key they were fetched for, so a slow answer for a product that is no longer chosen is ignored.
-  const locationsFetch = useAsync(async () => (slug ? { slug, items: await listProductLocations(slug) } : undefined), [slug]);
+  const chosen = useMemo(() => matches.find((p) => p.slug === slug), [matches, slug]);
+  // A product the user is not subscribed to is requested instead of opened: every location it is tracked in is offered.
+  const requesting = chosen?.locked === true;
+  const locationsFetch = useAsync(async () => (slug ? { slug, items: await listProductLocations(slug, requesting) } : undefined), [slug, requesting]);
   const gradesFetch = useAsync(async () => (slug && location ? { key: `${slug}|${location}`, items: await listProductGrades(slug, location) } : undefined), [slug, location]);
-  const locations = useMemo(() => (slug && locationsFetch.data?.slug === slug ? locationsFetch.data.items : []), [slug, locationsFetch.data]);
-  const grades = useMemo(() => (slug && location && gradesFetch.data?.key === `${slug}|${location}` ? gradesFetch.data.items : []), [slug, location, gradesFetch.data]);
+  const locations = useMemo<PanelChoice[]>(() => (slug && locationsFetch.data?.slug === slug ? locationsFetch.data.items : []), [slug, locationsFetch.data]);
+  const gradesReady = !!slug && !!location && gradesFetch.data?.key === `${slug}|${location}`;
+  const grades = useMemo<PanelChoice[]>(() => (gradesReady ? gradesFetch.data!.items : []), [gradesReady, gradesFetch.data]);
+  // No grades defined for this product and location (none exist yet): the Grade step is skipped.
+  const noGrades = gradesReady && grades.length === 0;
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestDone, setRequestDone] = useState("");
 
   // A list with a single entry is chosen for the user, as in the reference app.
   useEffect(() => {
-    if (!location && locations.length === 1) setLocation(locations[0]!);
+    if (!location && locations.length === 1) setLocation(locations[0]!.value);
   }, [location, locations]);
   useEffect(() => {
-    if (!grade && grades.length === 1) setGrade(grades[0]!);
+    if (!grade && grades.length === 1) setGrade(grades[0]!.value);
   }, [grade, grades]);
 
   const industries = useMemo(() => tally(matches, (p) => p.industry), [matches]);
@@ -165,16 +170,26 @@ export function SearchProductsPanel({ onClose, initialText }: SearchProductsPane
     () => (subCategory || searching ? matches.filter((p) => (!industry || p.industry === industry) && (!subCategory || p.subCategory === subCategory)) : []),
     [matches, industry, subCategory, searching],
   );
-  const productOptions: Option[] = products.map((p) => ({ value: p.slug, label: p.name, locked: p.locked }));
-  const locationOptions: Option[] = locations.map((l) => ({ value: l, label: l }));
-  const gradeOptions: Option[] = grades.map((g) => ({ value: g, label: g }));
+  const productOptions: Option[] = products.map((p) => ({ value: p.slug, label: p.name }));
+  const locationOptions: Option[] = locations;
+  const gradeOptions: Option[] = grades;
   const listsProducts = searching || subCategory !== null;
-  const canView = slug !== null && location !== null && grade !== null;
+  const canView = requesting ? slug !== null : slug !== null && location !== null && (grade !== null || noGrades);
   const matchLabel = `${products.length} ${products.length === 1 ? "match" : "matches"}`;
   // While a new search is loading the lists still show the previous results: they stay visible but cannot be chosen from,
   // and the match count is hidden because it would belong to the previous search.
   const busy = found.loading;
   const noMatches = searching && !busy && !found.error && matches.length === 0;
+
+  // A search that leaves a single industry (or a single sub category in it) chooses it for the user, like a single location.
+  useEffect(() => {
+    if (!searching || busy || found.error) return;
+    if (!industry && industries.length === 1) setIndustry(industries[0]!.value);
+  }, [searching, busy, found.error, industry, industries]);
+  useEffect(() => {
+    if (!searching || busy || found.error) return;
+    if (!subCategory && (industry || industries.length === 1) && subCategories.length === 1) setSubCategory(subCategories[0]!.value);
+  }, [searching, busy, found.error, industry, industries.length, subCategory, subCategories]);
 
   const pickIndustry = (v: string) => {
     if (busy) return;
@@ -203,6 +218,7 @@ export function SearchProductsPanel({ onClose, initialText }: SearchProductsPane
   };
 
   const clearChoices = () => {
+    setRequestDone("");
     setIndustry(null);
     setSubCategory(null);
     setSlug(null);
@@ -219,9 +235,13 @@ export function SearchProductsPanel({ onClose, initialText }: SearchProductsPane
   };
 
   const viewResult = () => {
-    if (!slug || !location || !grade) return;
+    if (requesting) {
+      setRequestOpen(true);
+      return;
+    }
+    if (!slug || !location || !canView) return;
     onClose();
-    navigate(`${paths.product(slug)}?${new URLSearchParams({ location, grade })}`);
+    navigate(paths.product(slug, { location, grade: grade ?? undefined }));
   };
 
   return (
@@ -265,7 +285,7 @@ export function SearchProductsPanel({ onClose, initialText }: SearchProductsPane
         {listsProducts && !busy ? matchLabel : ""}
       </p>
 
-      <div aria-busy={busy} className={cn("grid flex-1 grid-cols-1 gap-3 p-3 sm:grid-cols-2 lg:min-h-[29rem] lg:grid-cols-5", busy && "pointer-events-none opacity-70")}>
+      <div aria-busy={busy} className={cn("grid flex-1 grid-cols-1 gap-3 p-3 sm:grid-cols-2 lg:h-[clamp(26rem,calc(100vh_-_12.5rem),42rem)] lg:flex-none lg:grid-cols-5 lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden", busy && "pointer-events-none opacity-70")}>
         <Column
           title="Industries"
           icon={Factory}
@@ -291,7 +311,7 @@ export function SearchProductsPanel({ onClose, initialText }: SearchProductsPane
           options={locationOptions}
           value={location}
           onChange={pickLocation}
-          empty={locationsFetch.error ? "Could not load locations" : "Select a product first"}
+          empty={locationsFetch.error ? "Could not load locations" : slug ? (requesting ? "No locations are listed for this product. You can still request it." : "You have no active location for this product.") : "Select a product first"}
           loading={slug !== null && locationsFetch.loading}
         />
         <Column
@@ -300,7 +320,7 @@ export function SearchProductsPanel({ onClose, initialText }: SearchProductsPane
           options={gradeOptions}
           value={grade}
           onChange={setGrade}
-          empty={gradesFetch.error ? "Could not load grades" : "Select a location first"}
+          empty={gradesFetch.error ? "Could not load grades" : noGrades ? "No grades for this product" : "Select a location first"}
           loading={location !== null && gradesFetch.loading}
         />
       </div>
@@ -309,10 +329,22 @@ export function SearchProductsPanel({ onClose, initialText }: SearchProductsPane
         <Button variant="outline" size="sm" className="h-8 border-red-700 px-4 font-medium text-red-700 hover:bg-red-50 hover:text-red-700" onClick={clearAll}>
           Clear All
         </Button>
-        <Button size="sm" className="px-5 font-semibold" disabled={!canView} onClick={viewResult}>
-          View Result
-        </Button>
+        <div className="flex items-center gap-3">
+          {requestDone && <Notice kind="success">{requestDone}</Notice>}
+          <Button size="sm" className="px-5 font-semibold" disabled={!canView} onClick={viewResult}>
+            {requesting ? "Request Access" : "View Result"}
+          </Button>
+        </div>
       </div>
+      {chosen && (
+        <RequestProductDialog
+          open={requestOpen}
+          onOpenChange={setRequestOpen}
+          onRaised={setRequestDone}
+          initialProduct={{ id: Number(chosen.id), name: chosen.name }}
+          initialLocation={locations.find((x) => x.value === location && x.id) ? { id: locations.find((x) => x.value === location)!.id!, name: locations.find((x) => x.value === location)!.label } : undefined}
+        />
+      )}
     </section>
   );
 }

@@ -27,7 +27,7 @@ export function App() {
         <Route path={`${BASE}/index`} element={<DashboardPage />} />
         <Route path={`${BASE}/explore-products`} element={<ExploreProductsPage />} />
         <Route path={`${BASE}/price-trends`} element={<PriceTrendsPage />} />
-        <Route path={`${BASE}/price-trends/:slug`} element={<PriceTrendsPage />} />
+        <Route path={`${BASE}/price-trends/:slug`} element={<OldProductRedirect />} />
         <Route path={`${BASE}/compare`} element={<ComparePage />} />
         <Route path={`${BASE}/news`} element={<NewsPage />} />
         <Route path={`${BASE}/live-disruption`} element={<LiveDisruptionPage />} />

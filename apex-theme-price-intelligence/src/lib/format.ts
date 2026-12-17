@@ -3,6 +3,15 @@ export function formatPrice(value: number, opts: { decimals?: number } = {}): st
   return `$${value.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
 }
 
+/** A price in any currency code ("usd", "EUR"); falls back to the code in front of the number when the code is unknown. */
+export function formatMoney(value: number, currency = "usd", decimals = 2): string {
+  try {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: currency.toUpperCase(), minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value);
+  } catch {
+    return `${currency.toUpperCase()} ${value.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
+  }
+}
+
 /** 1245 -> $1.2K, 32450 -> $32.5K, 239 -> $239 (the compact form the staging cards use). */
 export function formatCompactPrice(value: number): string {
   if (value >= 10_000) return `$${Math.round(value / 1000)}K`;

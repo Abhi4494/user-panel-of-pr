@@ -1,4 +1,4 @@
-import { CATEGORIES, CONTINENTS, PRODUCTS, findProduct, type Category, type Continent, type Product } from "@/data/products";
+import { CATEGORIES, CONTINENTS, PRODUCTS, findProduct, type Product } from "@/data/products";
 import { gradesOf, locationsOf, matchCatalogue, type CatalogueProduct } from "@/data/catalogue";
 import {
   ANALYST_INSIGHTS,
@@ -24,25 +24,76 @@ import { CURRENT_USER, type CurrentUser } from "@/data/user";
 export interface ExploreQuery {
   search: string;
   type: "All" | "Movers" | "Losers";
-  category: "All" | Category;
-  continent: "All" | Continent;
+  /** "All" or a category id. */
+  category: string;
+  /** "All" or a location id. */
+  location: string;
   page: number;
   pageSize: number;
 }
 
+/** One card of the Explore grid. A locked item (not subscribed) carries no price. */
+export interface ExploreItem {
+  id: string;
+  slug: string;
+  name: string;
+  category: string;
+  region?: string;
+  unit?: string;
+  price?: number | null;
+  momPct?: number | null;
+  qoqPct?: number | null;
+  /** Not subscribed: shown blurred with an upgrade prompt. */
+  locked: boolean;
+}
+
 export interface ExploreResult {
-  items: Product[];
+  items: ExploreItem[];
   total: number;
   /** Count of every commodity in the catalogue (drives the "Unlock all N commodities" prompt). */
   catalogueTotal: number;
 }
 
-export function listProducts(q: ExploreQuery): Promise<ExploreResult> {
+export interface ExploreFilterOptions {
+  categories: { id: string; name: string }[];
+  locations: { id: string; name: string }[];
+}
+
+/** The category and location choices of the Explore filters. */
+export async function getExploreFilters(): Promise<ExploreFilterOptions> {
+  if (USE_MOCK) {
+    return mock({ categories: CATEGORIES.map((c) => ({ id: c, name: c })), locations: CONTINENTS.map((c) => ({ id: c, name: c })) });
+  }
+  const { data } = await http.get("/v1/user-panel/explore-products/filters");
+  const d = data?.data ?? {};
+  const pick = (rows: unknown) => (Array.isArray(rows) ? rows : []).map((r: { id: number; name: string }) => ({ id: String(r.id), name: String(r.name) }));
+  return { categories: pick(d.categories), locations: pick(d.locations) };
+}
+
+/**
+ * Explore Products: every price-tracked product, the subscribed ones first with their price and change, the rest locked.
+ * `GET /v1/user-panel/explore-products` (a product shows its price at your most recent subscribed location).
+ */
+export async function listProducts(q: ExploreQuery): Promise<ExploreResult> {
+  if (!USE_MOCK) {
+    const { data } = await http.get("/v1/user-panel/explore-products", {
+      params: {
+        page: q.page,
+        limit: q.pageSize,
+        type: q.type,
+        ...(q.search.trim() ? { search: q.search.trim() } : {}),
+        ...(q.category !== "All" ? { categoryId: q.category } : {}),
+        ...(q.location !== "All" ? { locationId: q.location } : {}),
+      },
+    });
+    const d = data?.data ?? {};
+    return { items: Array.isArray(d.items) ? d.items : [], total: Number(d.total) || 0, catalogueTotal: Number(d.catalogueTotal) || 0 };
+  }
   const needle = q.search.trim().toLowerCase();
   let rows = PRODUCTS.filter((p) => {
     if (needle && !`${p.name} ${p.category} ${p.region}`.toLowerCase().includes(needle)) return false;
     if (q.category !== "All" && p.category !== q.category) return false;
-    if (q.continent !== "All" && p.continent !== q.continent) return false;
+    if (q.location !== "All" && p.continent !== q.location) return false;
     if (q.type === "Movers" && p.momPct <= 0) return false;
     if (q.type === "Losers" && p.momPct >= 0) return false;
     return true;
@@ -71,21 +122,58 @@ export function getComparison(slugs: string[], range: Range): Promise<{ product:
   return mock(slugs.map((slug) => ({ product: findProduct(slug), series: buildSeries(slug, findProduct(slug).price, range, 4) })), 200);
 }
 
-export const listCatalogueFacets = () => ({ categories: CATEGORIES, continents: CONTINENTS });
 
 /*
  * Search Products panel. The reference app calls `catalog/search?q=` (products with their industry and sub category),
  * `catalog/locations?productId=` and `catalog/specs?productId=&locationCode=`; these three keep that split.
  */
 
+/** A choice in the panel's Location and Grade columns: `value` goes in the URL, `label` is shown. */
+export interface PanelChoice {
+  value: string;
+  label: string;
+  /** The location id (locations only), needed to send a subscription request for it. */
+  id?: number;
+}
+
+let catalogueLoad: Promise<CatalogueProduct[]> | undefined;
+/** The whole product tree, fetched once per page load (`GET /product-catalogue`, about 1,200 small rows). */
+function loadCatalogue(): Promise<CatalogueProduct[]> {
+  catalogueLoad ??= http.get("/v1/user-panel/product-catalogue").then(
+    ({ data }) => (Array.isArray(data?.data) ? (data.data as CatalogueProduct[]) : []),
+    (error) => {
+      catalogueLoad = undefined; // try again next time
+      throw error;
+    },
+  );
+  return catalogueLoad;
+}
+
 /** Products whose name contains `q` (every product for an empty `q`), each with its industry and sub category. */
-export const searchCatalogue = (q: string): Promise<CatalogueProduct[]> => mock(matchCatalogue(q), 150);
+export async function searchCatalogue(q: string): Promise<CatalogueProduct[]> {
+  if (USE_MOCK) return mock(matchCatalogue(q), 150);
+  const needle = q.trim().toLowerCase();
+  const all = await loadCatalogue();
+  return needle ? all.filter((p) => p.name.toLowerCase().includes(needle)) : all;
+}
 
-/** Locations a product is priced in. */
-export const listProductLocations = (slug: string): Promise<string[]> => mock(locationsOf(slug), 100);
+/** Locations a product is priced in: the ones the user is subscribed to, or every one when `all` (a product to request). */
+export async function listProductLocations(slug: string, all = false): Promise<PanelChoice[]> {
+  if (USE_MOCK) return mock(locationsOf(slug).map((l) => ({ value: l, label: l })), 100);
+  const { data } = await http.get("/v1/user-panel/product-locations-for-graph", { params: { slug, ...(all ? {} : { subscribedOnly: 1 }) } });
+  return (Array.isArray(data?.data?.locations) ? data.data.locations : []).map((l: PanelChoice) => ({ value: String(l.value), label: String(l.label), id: Number(l.id) || undefined }));
+}
 
-/** Grades / specifications a product is priced in at one location. */
-export const listProductGrades = (slug: string, location: string): Promise<string[]> => mock(gradesOf(slug, location), 100);
+/**
+ * Grades / specifications a product is priced in at one location.
+ * Provision for a later release: the database has no grade data yet, so the real API returns none and the panel then
+ * skips the Grade step. When grades exist, return them here (e.g. `GET /product-grades?slug=&location=`, `{ value, label }`
+ * rows) and the Grade column fills in and becomes a required choice, with no change to the panel.
+ */
+export async function listProductGrades(slug: string, location: string): Promise<PanelChoice[]> {
+  if (USE_MOCK) return mock(gradesOf(slug, location).map((g) => ({ value: g, label: g })), 100);
+  return [];
+}
 
 /** "Jane Mary Doe" -> "JD" (first and last word). */
 const initialsOf = (name: string) => {

@@ -1,12 +1,11 @@
-import { Search, X } from "lucide-react";
-import { cn } from "@procure-resource/ui";
-import { CATEGORIES, CONTINENTS, type Category, type Continent } from "@/data/products";
+import { Search } from "lucide-react";
 import { Chip } from "@/components/common/Chip";
-import type { ExploreQuery } from "@/services/priceIntelligence";
+import type { ExploreFilterOptions, ExploreQuery } from "@/services/priceIntelligence";
 
 interface ExploreFiltersProps {
   query: ExploreQuery;
   catalogueTotal: number;
+  options: ExploreFilterOptions | undefined;
   onChange: (patch: Partial<ExploreQuery>) => void;
   /** Open the Search Products panel (it takes the place of the filters and the grid). */
   onOpenSearch: () => void;
@@ -26,26 +25,25 @@ function Group({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-export function ExploreFilters({ query, catalogueTotal, onChange, onOpenSearch }: ExploreFiltersProps) {
+export function ExploreFilters({ query, catalogueTotal, options, onChange, onOpenSearch }: ExploreFiltersProps) {
   return (
     <aside aria-label="Filters" className="pi-card w-full shrink-0 p-4 lg:w-[250px]">
       <div className="relative">
-        {/* Opens the Search Products panel. A text filter set from the top bar (?q=) shows here and can be cleared. */}
-        <button
+        {/* Focusing or clicking the field opens the Search Products panel, which takes over the typing. */}
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-placeholder" aria-hidden />
+        <input
           id="explore-search"
-          type="button"
+          type="search"
+          value=""
+          onChange={() => undefined}
+          onFocus={onOpenSearch}
           onClick={onOpenSearch}
-          aria-label={query.search ? `Search products, filtered by ${query.search}` : "Search products"}
-          className="flex h-10 w-full items-center gap-2 rounded-lg border border-strong bg-white pl-3 pr-8 text-left text-sm hover:border-brand/40 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
-        >
-          <Search className="size-4 shrink-0 text-ink-placeholder" aria-hidden />
-          <span className={cn("truncate", query.search ? "text-ink" : "text-ink-placeholder")}>{query.search || "Search products..."}</span>
-        </button>
-        {query.search && (
-          <button type="button" aria-label="Clear search" onClick={() => onChange({ search: "" })} className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded text-ink-muted hover:bg-surface-muted">
-            <X className="size-3.5" />
-          </button>
-        )}
+          aria-label="Search products"
+          aria-haspopup="dialog"
+          placeholder="Search products..."
+          autoComplete="off"
+          className="h-10 w-full rounded-lg border border-strong bg-white pl-9 pr-3 text-sm text-ink placeholder:text-ink-placeholder hover:border-brand/40 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
+        />
       </div>
 
       <Group label="Type">
@@ -57,20 +55,25 @@ export function ExploreFilters({ query, catalogueTotal, onChange, onOpenSearch }
       </Group>
 
       <Group label="Category">
-        {(["All", ...CATEGORIES] as ("All" | Category)[]).map((c) => (
-          <Chip key={c} className={chipText} active={query.category === c} onClick={() => onChange({ category: c })}>
-            {c}
+        {[{ id: "All", name: "All" }, ...(options?.categories ?? [])].map((c) => (
+          <Chip key={c.id} className={chipText} active={query.category === c.id} onClick={() => onChange({ category: c.id })}>
+            {c.name}
           </Chip>
         ))}
       </Group>
 
-      <Group label="Continent">
-        {(["All", ...CONTINENTS] as ("All" | Continent)[]).map((c) => (
-          <Chip key={c} className={chipText} active={query.continent === c} onClick={() => onChange({ continent: c })}>
-            {c}
-          </Chip>
-        ))}
-      </Group>
+      <fieldset className="mt-5">
+        <legend className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-muted">Location</legend>
+        <select
+          aria-label="Location"
+          value={query.location}
+          onChange={(e) => onChange({ location: e.target.value })}
+          className="h-9 w-full rounded-lg border border-strong bg-white px-2 text-sm text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
+        >
+          <option value="All">All locations</option>
+          {(options?.locations ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+        </select>
+      </fieldset>
 
       <div className="mt-6 rounded-xl bg-gradient-to-br from-header-light to-header-deep p-4 text-white">
         <p className="text-[10px] font-bold uppercase tracking-widest text-white/70">Pro plan</p>

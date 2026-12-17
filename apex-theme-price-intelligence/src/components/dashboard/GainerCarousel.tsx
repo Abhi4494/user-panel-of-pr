@@ -46,7 +46,7 @@ function PriceCard({ gainer, scale, className, style }: { gainer: TopGainer; sca
       <div className="flex flex-col gap-1">
         <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#f1ecfe] py-[3px] pl-2 pr-2.5">
           <img src={gainerDot} alt="" className="size-1.5" />
-          <span className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-wide text-brand-deep">Top gainer · last 24h</span>
+          <span className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-wide text-brand-deep">Top gainer · last 30 days</span>
         </span>
         <span className="truncate text-[22px] font-bold text-[#0f172a]">{gainer.name} · {gainer.region}</span>
       </div>
@@ -111,7 +111,7 @@ export function GainerCarousel({ gainers, loading }: GainerCarouselProps) {
               <img src={arrowLeft} alt="" className="size-6" />
             </button>
             <div className="flex h-1.5 items-center gap-[3px]" aria-hidden>
-              {gainers?.map((g, i) => <span key={g.slug} className={i === current ? "size-1.5 rounded-full bg-brand-deep" : "size-[3px] rounded-full bg-ink-placeholder"} />)}
+              {gainers?.map((g, i) => <span key={`${g.slug}-${g.region}`} className={i === current ? "size-1.5 rounded-full bg-brand-deep" : "size-[3px] rounded-full bg-ink-placeholder"} />)}
             </div>
             <button type="button" onClick={() => step(1)} aria-label="Next top gainer" className="size-6 shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
               <img src={arrowRight} alt="" className="size-6" />

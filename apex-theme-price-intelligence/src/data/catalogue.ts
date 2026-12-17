@@ -2,6 +2,8 @@ import { PRODUCTS, findProduct, type Product } from "@/data/products";
 
 /** One row of the Search Products panel: a product placed in the Industry > Sub category tree. */
 export interface CatalogueProduct {
+  /** The product id (the API's ProductID), used to send a subscription request. */
+  id: string;
   slug: string;
   name: string;
   industry: string;
@@ -39,6 +41,7 @@ const TREE: Record<string, [industry: string, subCategory: string]> = {
 };
 
 export const CATALOGUE: CatalogueProduct[] = PRODUCTS.map((p) => ({
+  id: p.id,
   slug: p.slug,
   name: p.name,
   industry: TREE[p.slug]?.[0] ?? "Chemical",

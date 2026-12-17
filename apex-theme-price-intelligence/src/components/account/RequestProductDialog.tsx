@@ -16,7 +16,7 @@ const option = (on: boolean) =>
  * "Request a product": search a product by name (3+ letters), pick it, then optionally one location. Without a
  * location the request is for the product only. `onRaised` runs after the request was saved.
  */
-export function RequestProductDialog({ open, onOpenChange, onRaised }: { open: boolean; onOpenChange: (open: boolean) => void; onRaised: (message: string) => void }) {
+export function RequestProductDialog({ open, onOpenChange, onRaised, initialProduct, initialLocation }: { open: boolean; onOpenChange: (open: boolean) => void; onRaised: (message: string) => void; /** Start with this product (and location) already chosen. */ initialProduct?: ProductOption; initialLocation?: LocationOption }) {
   const [typed, setTyped] = useState("");
   const [query, setQuery] = useState("");
   const [product, setProduct] = useState<ProductOption | null>(null);
@@ -36,11 +36,12 @@ export function RequestProductDialog({ open, onOpenChange, onRaised }: { open: b
     if (!open) return;
     setTyped("");
     setQuery("");
-    setProduct(null);
-    setLocation(null);
+    setProduct(initialProduct ?? null);
+    setLocation(initialProduct ? (initialLocation ?? null) : null);
     setFilter("");
     setError("");
     setSending(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const products = useAsync(() => (query.length >= MIN_SEARCH ? searchProductsToRequest(query) : Promise.resolve([] as ProductOption[])), [query]);
@@ -86,6 +87,15 @@ export function RequestProductDialog({ open, onOpenChange, onRaised }: { open: b
                 <p className={hint}>Type at least {MIN_SEARCH} letters to search.</p>
               ) : products.error ? (
                 <p role="alert" className="px-1 py-3 text-xs text-red-600">We couldn't search right now. Please try again.</p>
+              ) : query.length < MIN_SEARCH && product ? (
+                <>
+                  <ul>
+                    <li>
+                      <button type="button" aria-pressed className={option(true)}>{product.name}</button>
+                    </li>
+                  </ul>
+                  <p className={hint}>Selected product. Search above to choose a different one.</p>
+                </>
               ) : query.length < MIN_SEARCH ? (
                 <p className={hint}>Start typing the name of the product you need.</p>
               ) : products.loading && !products.data ? (

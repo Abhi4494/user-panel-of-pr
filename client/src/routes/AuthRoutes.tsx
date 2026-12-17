@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import { FadeIn } from '@/components/ui/FadeIn';
 import { COMPLETE_PROFILE_PATH } from '@/features/auth/paths';
+import { useRedirectWhenSignedIn } from '@/features/auth/useRedirectWhenSignedIn';
 import { LoginPanel } from '@/features/auth/components/LoginPanel';
 import { RegistrationPanel } from '@/features/auth/components/RegistrationPanel';
 import { CardAuthLayout } from '@/layouts/CardAuthLayout';
@@ -40,6 +41,8 @@ const isSetPasswordPath = (path: string) => path === '/accounts/setpassword' || 
  * with a short fade. Unknown paths fall back to login.
  */
 export function AuthRoutes({ path }: { path: string }) {
+  // Only login and registration turn a signed-in user away; the reset, set-password and complete-profile links must keep working.
+  useRedirectWhenSignedIn(path === '/account/login' || path === '/account/registration' || !(path in routes) && !isSetPasswordPath(path) && !isCompleteProfilePath(path));
   const route = isSetPasswordPath(path) ? setPasswordRoute : isCompleteProfilePath(path) ? completeProfileRoute : (routes[path] ?? loginRoute);
 
   return (
