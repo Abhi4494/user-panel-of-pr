@@ -11,7 +11,7 @@ interface CaptchaFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   error?: string;
   wrapperClassName?: string;
 }
-
+ 
 const controlHeight = 'h-(--density-control-h)';
 
 /** Captcha: three separate controls — digit image, refresh button, answer input. */
