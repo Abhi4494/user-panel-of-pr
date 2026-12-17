@@ -2,7 +2,7 @@
 // Vercel project (Root Directory = client) serves both UIs.
 //   panel   dist/                       (assets requested as /panel-assets/...)
 //   new UI  dist/new/                   (assets requested as /panel-assets/new/..., see client/vercel.json)
-// The new UI runs on its mock data (no VITE_USE_MOCK override: mock is its default).
+// The new UI calls the real API (there is no mock switch).
 import { cpSync, existsSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { clientDir, ensureNewUiReady, log, newUiDir, run } from './new-ui.mjs';

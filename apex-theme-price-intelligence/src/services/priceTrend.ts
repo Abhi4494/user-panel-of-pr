@@ -1,7 +1,6 @@
 import axios from "axios";
-import { findProduct } from "@/data/products";
-import { buildSeries, type Range, type SeriesPoint } from "@/data/series";
-import { USE_MOCK, http, mock } from "@/lib/http";
+import { type Range, type SeriesPoint } from "@/data/series";
+import { http } from "@/lib/http";
 import { toProductInfo, type ProductInfo } from "@/services/productInfo";
 
 /**
@@ -168,7 +167,6 @@ const links = (list: unknown, titleKeys: string[], base: string): TrendLink[] =>
 
 /** The product page's data for a location and currency. Throws `NotSubscribedError` when the user has no access. */
 export async function getProductTrend(slug: string, { location, currency, savedGraphId }: TrendFilters): Promise<ProductTrend> {
-  if (USE_MOCK) return mock(mockTrend(slug), 200);
   const body = { productURL: slug, countryShortName: location, currency, unitId: "" };
   const [info, graph] = await Promise.all([
     http.post("/v1/user-panel/price-trend-product-data", body).catch((error: unknown) => {
@@ -232,7 +230,6 @@ export async function getProductTrend(slug: string, { location, currency, savedG
 
 /** Locations the user may open this product in, plus the currencies (`POST /product-filter-data`). */
 export async function getTrendFilters(slug: string): Promise<TrendFilterOptions> {
-  if (USE_MOCK) return mock({ locations: [{ value: "NW Europe", label: "NW Europe" }, { value: "China", label: "China" }], currencies: ["usd", "eur"] }, 100);
   const { data } = await http.post("/v1/user-panel/product-filter-data", { productURL: slug });
   const d = asRow(data?.data);
   return {
@@ -243,32 +240,19 @@ export async function getTrendFilters(slug: string): Promise<TrendFilterOptions>
   };
 }
 
-function mockTrend(slug: string): ProductTrend {
-  const p = findProduct(slug);
-  const series = buildSeries(p.slug, p.price, "Max");
-  const forecast = [...series].reverse().find((s) => s.forecast !== undefined);
-  const lines = ["Demand follows downstream tyre, packaging and consumer-goods output.", "Feedstock costs and cracker run-rates are the main short-term price drivers."];
-  return {
-    id: 0, locationId: 0, unitId: "", info: { name: p.name, category: "", subCategory: "", description: "", before: "", after: "", details: [] }, slug: p.slug, name: p.name, unit: "Metric Ton", currency: "usd", location: "NW Europe", locationName: "NW Europe", price: p.price, priceDate: "2026-08-01",
-    month: { percent: p.momPct, previousPrice: null }, quarter: { percent: p.qoqPct, previousPrice: null }, year: { percent: null, previousPrice: null },
-    forecastedPrice: forecast?.forecast ?? null, forecastDate: forecast?.date ?? null, series,
-    tabs: { drivers: lines.map((text) => ({ kind: "p" as const, text })), supply: [], players: [], applications: [], news: [], reports: [] },
-  };
-}
-
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /**
  * Rows of the "Download" file, as the old panel builds it: `POST /export-graph` returns the monthly prices (stored procedure
- * P_ExportData) of the product at the location, in the chosen currency; rows are "Jan-2026, price". If that call fails (or in
- * mock mode) the points of `fallback` are exported instead, with their type.
+ * P_ExportData) of the product at the location, in the chosen currency; rows are "Jan-2026, price". If that call fails (or the
+ * product has no ids) the points of `fallback` are exported instead, with their type.
  */
 export async function getExportRows(trend: ProductTrend, fallback: SeriesPoint[]): Promise<Array<Array<string | number>>> {
   const own = () => [
     ["Date", `Price (${trend.unit})`, "Type"],
     ...fallback.map((p) => [p.date, p.historical ?? p.forecast ?? "", p.historical === undefined ? "Forecast" : "Actual"] as Array<string | number>),
   ];
-  if (USE_MOCK || !trend.id || !trend.locationId) return own();
+  if (!trend.id || !trend.locationId) return own();
   try {
     const { data } = await http.post("/v1/user-panel/export-graph", { currency: trend.currency, graphProductLocation: [{ productId: trend.id, locationId: trend.locationId }] });
     const series = Array.isArray(data?.data?.series) ? (data.data.series as { label?: string; rows?: { month: number; year: number; price: number }[] }[]) : [];
@@ -282,7 +266,6 @@ export async function getExportRows(trend: ProductTrend, fallback: SeriesPoint[]
 
 /** Price points of one more series (a product at a location) of a saved graph, same shape as the main series. */
 export async function getSeriesPoints(slug: string, location: string, currency: string, savedGraphId = 0, unitId = ""): Promise<SeriesPoint[]> {
-  if (USE_MOCK) return mock(buildSeries(slug, findProduct(slug).price, "Max"), 150);
   try {
     const { data } = await http.post("/v1/user-panel/price-trend-product-graph", { productURL: slug, countryShortName: location, currency, unitId, ...(savedGraphId ? { savedGraphId } : {}) });
     return toSeries(asRow(data?.data).data, Number(asRow(data?.data).forecastCount) || 0);

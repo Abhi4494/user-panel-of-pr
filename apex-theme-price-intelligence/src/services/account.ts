@@ -1,4 +1,4 @@
-import { USE_MOCK, apiMessage, fileUrl, http, mock } from "@/lib/http";
+import { apiMessage, fileUrl, http } from "@/lib/http";
 
 /** Account screens: profile, password, subscriptions. Same API calls as the old panel's pages. */
 const API = "/v1/user-panel";
@@ -23,8 +23,6 @@ export interface Profile {
 /** What the form sends: only the fields that changed (+ the photo when a new one was picked). */
 export type ProfileChanges = Partial<Omit<Profile, "imageUrl">> & { image?: File };
 
-const MOCK_PROFILE: Profile = { name: "John Doe", email: "john@company.com", mobileNumber: "+918762389765", landline: "", bio: "", companyName: "Acme Chemicals", jobTitle: "Procurement Lead", country: "India" };
-
 function toProfile(data: Record<string, unknown>): Profile {
   const image = str(data.Image).replace(/^\/+/, "");
   return {
@@ -42,14 +40,12 @@ function toProfile(data: Record<string, unknown>): Profile {
 
 /** `GET /profile`. */
 export async function getProfile(): Promise<Profile> {
-  if (USE_MOCK) return mock(MOCK_PROFILE);
   const { data } = await http.get(`${API}/profile`);
   return toProfile(data?.data ?? {});
 }
 
 /** `POST /profile` (multipart; the photo is the `Image` file). Rejects with the API's message, e.g. "Email Id already Exists". */
 export async function updateProfile(changes: ProfileChanges): Promise<{ message: string; profile: Profile }> {
-  if (USE_MOCK) return mock({ message: "Profile updated successfully", profile: { ...MOCK_PROFILE, ...changes, imageUrl: undefined } });
   const form = new FormData();
   const fields: [keyof ProfileChanges, string][] = [
     ["name", "Name"], ["mobileNumber", "MobileNumber"], ["landline", "Landline"], ["email", "Email"],
@@ -68,7 +64,6 @@ export async function updateProfile(changes: ProfileChanges): Promise<{ message:
 // --------------------------------------------------------------- password
 /** `POST /change-password`. Rejects with the API's message, e.g. "Old password incorrect". */
 export async function changePassword(oldPassword: string, newPassword: string): Promise<string> {
-  if (USE_MOCK) return mock("Password changed successfully");
   try {
     const { data } = await http.post(`${API}/change-password`, { OldPassword: oldPassword, NewPassword: newPassword });
     return str(data?.message) || "Password changed successfully";
@@ -114,14 +109,12 @@ export interface LocationOption {
 
 /** `GET /manage-subscription/summary`. */
 export async function getSubscriptionSummary(): Promise<SubscriptionSummary> {
-  if (USE_MOCK) return mock({ activeCount: 6, expiredCount: 1 });
   const { data } = await http.get(`${API}/manage-subscription/summary`);
   return { activeCount: Number(data?.data?.activeCount) || 0, expiredCount: Number(data?.data?.expiredCount) || 0 };
 }
 
 /** `GET /manage-subscription/subscriptions`: one page, active first. `search` may be "active", "expired" or part of a product name. */
 export async function getMySubscriptions(page: number, limit: number, search: string): Promise<Paged<SubscriptionItem>> {
-  if (USE_MOCK) return mock({ items: [], total: 0 });
   const { data } = await http.get(`${API}/manage-subscription/subscriptions`, { params: { page, limit, ...(search ? { search } : {}) } });
   const items = rows(data?.data?.items)
     .map((r): SubscriptionItem => ({
@@ -140,7 +133,6 @@ export async function getMySubscriptions(page: number, limit: number, search: st
 
 /** `GET /manage-subscription/requests`: the requests the user raised, newest first. */
 export async function getMySubscriptionRequests(page: number, limit: number): Promise<Paged<SubscriptionRequestRow>> {
-  if (USE_MOCK) return mock({ items: [], total: 0 });
   const { data } = await http.get(`${API}/manage-subscription/requests`, { params: { page, limit } });
   const items = rows(data?.data?.items)
     .map((r) => ({ id: String(r.id ?? ""), message: str(r.message), statusLabel: str(r.statusLabel) || "New", createdDate: str(r.createdDate) }))
@@ -150,7 +142,6 @@ export async function getMySubscriptionRequests(page: number, limit: number): Pr
 
 /** Products whose name contains `text` (3+ letters): `GET /search/global`. No match = empty list. */
 export async function searchProductsToRequest(text: string): Promise<ProductOption[]> {
-  if (USE_MOCK) return mock([{ id: 1, name: `${text} (sample)` }], 200);
   try {
     const { data } = await http.get(`${API}/search/global`, { params: { searchText: text } });
     return rows(data?.data?.Products)
@@ -164,7 +155,6 @@ export async function searchProductsToRequest(text: string): Promise<ProductOpti
 
 /** Places a product is tracked in: `GET /location-by-product`. */
 export async function getLocationsToRequest(productId: number): Promise<LocationOption[]> {
-  if (USE_MOCK) return mock([{ id: 1, name: "China" }, { id: 2, name: "India" }], 200);
   const { data } = await http.get(`${API}/location-by-product`, { params: { productId } });
   return rows(data?.data)
     .map((r) => ({ id: Number(r.CountryId ?? r.CountryID), name: str(r.CountryName) || str(r.CountryShortName) }))
@@ -173,7 +163,6 @@ export async function getLocationsToRequest(productId: number): Promise<Location
 
 /** `POST /request-subscription` for a product, with a location or without. Returns the API's confirmation. */
 export async function requestSubscription(productId: number, locationId?: number): Promise<string> {
-  if (USE_MOCK) return mock("Your request has been received.");
   try {
     const { data } = await http.post(`${API}/request-subscription`, locationId ? { productId, locationId } : { productId });
     return str(data?.message) || "Your request has been received.";

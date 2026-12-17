@@ -1,7 +1,7 @@
 import { CircleHelp, Lock, PanelsTopLeft, User, type LucideIcon } from "lucide-react";
 import { paths } from "@/lib/paths";
 
-/** Mock signed-in user (used when the mock data is on). The real one comes from `getCurrentUser()`. */
+/** Mock signed-in user (no longer used by the services). The real one comes from `getCurrentUser()`. */
 export interface CurrentUser {
   id: string;
   name: string;

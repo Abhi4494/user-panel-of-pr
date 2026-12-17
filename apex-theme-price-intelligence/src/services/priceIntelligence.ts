@@ -1,5 +1,5 @@
-import { CATEGORIES, CONTINENTS, PRODUCTS, findProduct, type Product } from "@/data/products";
-import { gradesOf, locationsOf, matchCatalogue, type CatalogueProduct } from "@/data/catalogue";
+import { findProduct, type Product } from "@/data/products";
+import type { CatalogueProduct } from "@/data/catalogue";
 import {
   ANALYST_INSIGHTS,
   CHAT_THREADS,
@@ -13,12 +13,12 @@ import {
 } from "@/data/content";
 import { buildDisruptionFeed, type DisruptionFeed } from "@/data/disruptions";
 import { buildSeries, type Range, type SeriesPoint } from "@/data/series";
-import { USE_MOCK, fileUrl, http, mock } from "@/lib/http";
-import { CURRENT_USER, type CurrentUser } from "@/data/user";
+import { fileUrl, http, mock } from "@/lib/http";
+import type { CurrentUser } from "@/data/user";
 
 /**
- * Data access for every page. Today every function resolves mock data; when the API is ready replace the
- * body of each function with an `http.get(...)` call (see `src/lib/http.ts`) and keep the signatures.
+ * Data access for every page. Functions backed by the API call it through `http` (see `src/lib/http.ts`); the few
+ * without an API yet (insights, disruptions, stories, news, workspaces, chat threads, reports) still resolve mock data.
  */
 
 export interface ExploreQuery {
@@ -61,9 +61,6 @@ export interface ExploreFilterOptions {
 
 /** The category and location choices of the Explore filters. */
 export async function getExploreFilters(): Promise<ExploreFilterOptions> {
-  if (USE_MOCK) {
-    return mock({ categories: CATEGORIES.map((c) => ({ id: c, name: c })), locations: CONTINENTS.map((c) => ({ id: c, name: c })) });
-  }
   const { data } = await http.get("/v1/user-panel/explore-products/filters");
   const d = data?.data ?? {};
   const pick = (rows: unknown) => (Array.isArray(rows) ? rows : []).map((r: { id: number; name: string }) => ({ id: String(r.id), name: String(r.name) }));
@@ -75,33 +72,18 @@ export async function getExploreFilters(): Promise<ExploreFilterOptions> {
  * `GET /v1/user-panel/explore-products` (a product shows its price at your most recent subscribed location).
  */
 export async function listProducts(q: ExploreQuery): Promise<ExploreResult> {
-  if (!USE_MOCK) {
-    const { data } = await http.get("/v1/user-panel/explore-products", {
-      params: {
-        page: q.page,
-        limit: q.pageSize,
-        type: q.type,
-        ...(q.search.trim() ? { search: q.search.trim() } : {}),
-        ...(q.category !== "All" ? { categoryId: q.category } : {}),
-        ...(q.location !== "All" ? { locationId: q.location } : {}),
-      },
-    });
-    const d = data?.data ?? {};
-    return { items: Array.isArray(d.items) ? d.items : [], total: Number(d.total) || 0, catalogueTotal: Number(d.catalogueTotal) || 0 };
-  }
-  const needle = q.search.trim().toLowerCase();
-  let rows = PRODUCTS.filter((p) => {
-    if (needle && !`${p.name} ${p.category} ${p.region}`.toLowerCase().includes(needle)) return false;
-    if (q.category !== "All" && p.category !== q.category) return false;
-    if (q.location !== "All" && p.continent !== q.location) return false;
-    if (q.type === "Movers" && p.momPct <= 0) return false;
-    if (q.type === "Losers" && p.momPct >= 0) return false;
-    return true;
+  const { data } = await http.get("/v1/user-panel/explore-products", {
+    params: {
+      page: q.page,
+      limit: q.pageSize,
+      type: q.type,
+      ...(q.search.trim() ? { search: q.search.trim() } : {}),
+      ...(q.category !== "All" ? { categoryId: q.category } : {}),
+      ...(q.location !== "All" ? { locationId: q.location } : {}),
+    },
   });
-  // Plan-covered commodities first, premium ones after.
-  rows = [...rows].sort((a, b) => Number(a.locked) - Number(b.locked));
-  const start = (q.page - 1) * q.pageSize;
-  return mock({ items: rows.slice(start, start + q.pageSize), total: rows.length, catalogueTotal: PRODUCTS.length });
+  const d = data?.data ?? {};
+  return { items: Array.isArray(d.items) ? d.items : [], total: Number(d.total) || 0, catalogueTotal: Number(d.catalogueTotal) || 0 };
 }
 
 export interface ProductDetail {
@@ -151,7 +133,6 @@ function loadCatalogue(): Promise<CatalogueProduct[]> {
 
 /** Products whose name contains `q` (every product for an empty `q`), each with its industry and sub category. */
 export async function searchCatalogue(q: string): Promise<CatalogueProduct[]> {
-  if (USE_MOCK) return mock(matchCatalogue(q), 150);
   const needle = q.trim().toLowerCase();
   const all = await loadCatalogue();
   return needle ? all.filter((p) => p.name.toLowerCase().includes(needle)) : all;
@@ -159,7 +140,6 @@ export async function searchCatalogue(q: string): Promise<CatalogueProduct[]> {
 
 /** Locations a product is priced in: the ones the user is subscribed to, or every one when `all` (a product to request). */
 export async function listProductLocations(slug: string, all = false): Promise<PanelChoice[]> {
-  if (USE_MOCK) return mock(locationsOf(slug).map((l) => ({ value: l, label: l })), 100);
   const { data } = await http.get("/v1/user-panel/product-locations-for-graph", { params: { slug, ...(all ? {} : { subscribedOnly: 1 }) } });
   return (Array.isArray(data?.data?.locations) ? data.data.locations : []).map((l: PanelChoice) => ({ value: String(l.value), label: String(l.label), id: Number(l.id) || undefined }));
 }
@@ -170,8 +150,7 @@ export async function listProductLocations(slug: string, all = false): Promise<P
  * skips the Grade step. When grades exist, return them here (e.g. `GET /product-grades?slug=&location=`, `{ value, label }`
  * rows) and the Grade column fills in and becomes a required choice, with no change to the panel.
  */
-export async function listProductGrades(slug: string, location: string): Promise<PanelChoice[]> {
-  if (USE_MOCK) return mock(gradesOf(slug, location).map((g) => ({ value: g, label: g })), 100);
+export async function listProductGrades(_slug: string, _location: string): Promise<PanelChoice[]> {
   return [];
 }
 
@@ -183,7 +162,6 @@ const initialsOf = (name: string) => {
 
 /** The signed-in user: `GET /api/v1/user-panel/profile` (same call as the old panel's account menu). */
 export async function getCurrentUser(): Promise<CurrentUser> {
-  if (USE_MOCK) return mock(CURRENT_USER, 150);
   const { data } = await http.get("/v1/user-panel/profile");
   const profile = data?.data ?? {};
   const name = String(profile.Name ?? "").trim() || "My account";
@@ -201,7 +179,6 @@ export async function getCurrentUser(): Promise<CurrentUser> {
 
 /** Ends the session. The old panel does the same with `POST /api/v1/user-panel/logout`. */
 export async function logout(): Promise<void> {
-  if (USE_MOCK) return mock(undefined, 300);
   await http.post("/v1/user-panel/logout");
 }
 

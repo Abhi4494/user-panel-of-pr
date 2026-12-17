@@ -1,5 +1,4 @@
-import { WORKSPACES } from "@/data/content";
-import { USE_MOCK, http, mock } from "@/lib/http";
+import { http } from "@/lib/http";
 import { getSeriesPoints } from "@/services/priceTrend";
 import type { SeriesPoint } from "@/data/series";
 
@@ -35,23 +34,6 @@ const asRow = (v: unknown): Row => (typeof v === "object" && v !== null && !Arra
 const asText = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v).trim() : "");
 
 export async function listSavedGraphs(): Promise<SavedGraph[]> {
-  if (USE_MOCK) {
-    return mock(
-      WORKSPACES.map((w, i): SavedGraph => ({
-        id: i + 1,
-        title: w.name,
-        description: w.basis,
-        series: w.products.map((p, k) => ({ productId: null, locationId: null, slug: p.toLowerCase(), productName: p, locationShortName: "", locationName: "", isDefault: k === 0 })),
-        slug: w.products[0]!.toLowerCase(),
-        locationShortName: "",
-        unitId: "",
-        unitName: "MT",
-        currency: "usd",
-        createdDate: `2026-0${5 - i}-01`,
-      })),
-      250,
-    );
-  }
   const { data } = await http.get("/v1/user-panel/my-saved-graphs");
   const rows: unknown[] = Array.isArray(data?.data) ? data.data : [];
   return rows.map((raw): SavedGraph => {
@@ -85,7 +67,6 @@ export async function listSavedGraphs(): Promise<SavedGraph[]> {
 
 /** Removes a saved graph (`POST /delete-graph`). Throws with the API's message when it refuses. */
 export async function deleteSavedGraph(id: number): Promise<void> {
-  if (USE_MOCK) return mock(undefined, 300);
   await http.post("/v1/user-panel/delete-graph", { graphDashboardId: id });
 }
 

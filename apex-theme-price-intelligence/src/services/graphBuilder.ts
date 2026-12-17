@@ -1,5 +1,4 @@
-import { PRODUCTS } from "@/data/products";
-import { USE_MOCK, apiMessage, http, mock } from "@/lib/http";
+import { apiMessage, http } from "@/lib/http";
 
 /**
  * "Compare material" (Add Series) and "Add to Dashboard" (Save graph) of the product page, with the old panel's logic:
@@ -32,14 +31,12 @@ export interface ExtraSeries {
 }
 
 export async function listGraphProducts(unitId: string): Promise<GraphProduct[]> {
-  if (USE_MOCK) return mock(PRODUCTS.filter((p) => !p.locked).map((p, i) => ({ id: i + 1, name: p.name, slug: p.slug })), 150);
   const { data } = await http.get("/v1/user-panel/subscribed-products-for-graph", { params: unitId ? { unitId } : {} });
   const rows: Record<string, unknown>[] = Array.isArray(data?.data?.products) ? data.data.products : [];
   return rows.map((r) => ({ id: Number(r.id), name: String(r.name ?? ""), slug: String(r.slug ?? "") })).filter((p) => p.slug && p.name);
 }
 
 export async function listGraphLocations(slug: string): Promise<GraphLocation[]> {
-  if (USE_MOCK) return mock([{ id: 1, value: "India", label: "India" }, { id: 2, value: "China", label: "China" }], 100);
   const { data } = await http.get("/v1/user-panel/product-locations-for-graph", { params: { slug, subscribedOnly: 1 } });
   const rows: Record<string, unknown>[] = Array.isArray(data?.data?.locations) ? data.data.locations : [];
   return rows.map((r) => ({ id: Number(r.id), value: String(r.value ?? ""), label: String(r.label ?? "") })).filter((l) => l.value);
@@ -56,7 +53,6 @@ export interface SaveGraphInput {
 
 /** Adds the graph to the user's dashboard. Throws with a message that is safe to show. */
 export async function saveGraph(input: SaveGraphInput): Promise<void> {
-  if (USE_MOCK) return mock(undefined, 400);
   const toId = (v: number | null) => (v && v > 0 ? v : null);
   try {
     await http.post("/v1/user-panel/save-graph", {

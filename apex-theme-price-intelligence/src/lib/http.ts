@@ -12,9 +12,6 @@ const HEADERS = AUTH_TOKEN ? { "x-auth-token": AUTH_TOKEN } : undefined;
 
 export const http = axios.create({ baseURL: BASE_URL, withCredentials: true, timeout: 20_000, headers: HEADERS });
 
-/** Real API by default; `VITE_USE_MOCK=true` forces the mock data (the hosted preview does this). */
-export const USE_MOCK: boolean = (import.meta.env.VITE_USE_MOCK ?? "true") !== "false";
-
 /** Browser URL of a file the API serves (profile photos): `uploaded-files/...` -> same origin / API base. */
 export const fileUrl = (path: string) => (/^https?:\/\//i.test(path) ? path : `${BASE_URL.replace(/\/api$/, "")}/${path.replace(/^\/+/, "")}`);
 

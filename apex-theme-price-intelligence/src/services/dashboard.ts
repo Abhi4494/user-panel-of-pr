@@ -1,9 +1,6 @@
-import { REPORTS } from "@/data/content";
-import { PRODUCTS } from "@/data/products";
-import { buildSeries } from "@/data/series";
-import { USE_MOCK, http, mock } from "@/lib/http";
+import { http } from "@/lib/http";
 
-/** Dashboard data. Real API when `VITE_USE_MOCK=false`, the mock data otherwise. */
+/** Dashboard data, from the Price Intelligence API. */
 
 export interface RecentSubscription { name: string; startedAt: string }
 export interface DashboardOverview {
@@ -16,14 +13,6 @@ export interface DashboardOverview {
 }
 
 export async function getDashboardOverview(): Promise<DashboardOverview> {
-  if (USE_MOCK) {
-    const day = 86_400_000;
-    return mock({
-      subscriptions: 148,
-      products: 12000,
-      recent: ["Styrene", "Chlorine", "Naphtha", "Ethylene"].map((name, i) => ({ name, startedAt: new Date(Date.now() - (i + 2) * day).toISOString() })),
-    });
-  }
   const { data } = await http.get("/v1/user-panel/price-trend-dashboard");
   const d = data?.data ?? {};
   const recent = (Array.isArray(d.subscriptionProductList) ? d.subscriptionProductList : [])
@@ -48,26 +37,11 @@ export interface TopGainer {
 
 /**
  * Biggest price risers (latest price against about 30 days earlier) among the user's newest active subscriptions, best
- * first, each with its price history. Feeds the hero carousel. Mock data when `VITE_USE_MOCK` is on.
+ * first, each with its price history. Feeds the hero carousel.
  */
 export async function getTopGainers(limit = 3): Promise<TopGainer[]> {
-  if (!USE_MOCK) {
-    const { data } = await http.get("/v1/user-panel/top-gainers", { params: { limit } });
-    return (Array.isArray(data?.data) ? data.data : []) as TopGainer[];
-  }
-  const rows = PRODUCTS.filter((p) => !p.locked && p.momPct > 0)
-    .sort((a, b) => b.momPct - a.momPct)
-    .slice(0, limit)
-    .map((p): TopGainer => ({
-      slug: p.slug,
-      name: p.name,
-      region: p.region,
-      unit: p.unit,
-      price: p.price,
-      momPct: p.momPct,
-      series: buildSeries(p.slug, p.price, "3Y").flatMap((pt) => (pt.historical === undefined ? [] : [{ label: pt.label, value: pt.historical }])),
-    }));
-  return mock(rows, 200);
+  const { data } = await http.get("/v1/user-panel/top-gainers", { params: { limit } });
+  return (Array.isArray(data?.data) ? data.data : []) as TopGainer[];
 }
 
 export interface Bookmark { id: number; title: string; subtitle: string; values: number[] }
@@ -75,12 +49,6 @@ export interface BookmarkSummary { total: number; items: Bookmark[] }
 
 /** Saved graphs ("bookmarks"): the count plus the first two with a small price line. */
 export async function getBookmarks(): Promise<BookmarkSummary> {
-  if (USE_MOCK) {
-    return mock({ total: 4, items: [
-      { id: 1, title: "Palm Oil", subtitle: "Malaysia · USD/MT", values: [900, 910, 905, 930, 940, 935, 950, 960, 955, 970] },
-      { id: 2, title: "Aluminium vs Coal", subtitle: "China · USD/MT", values: [2300, 2320, 2310, 2350, 2400, 2380, 2420, 2450, 2440, 2470] },
-    ] });
-  }
   const { data } = await http.get("/v1/user-panel/my-saved-graphs");
   const graphs: Record<string, unknown>[] = Array.isArray(data?.data) ? data.data : [];
   const items = await Promise.all(
@@ -119,9 +87,6 @@ const SHOWN = 5;
 
 /** The latest reports of one kind (PCR = production cost, MCR = manufacturing/industry), those the user owns first. */
 export async function getReportShowcase(kind: ReportKind): Promise<ReportShowcase> {
-  if (USE_MOCK) {
-    return mock({ total: 2000, reports: REPORTS.slice(0, SHOWN).map((r, i) => ({ id: i, title: r.title, blurb: r.blurb, date: r.date, meta: r.read, url: "", locked: r.locked })) });
-  }
   const list = kind === "PCR" ? "pcr-reports" : "mrr-reports";
   const [reportsRes, ownedRes] = await Promise.all([
     http.get(`/v1/user-panel/${list}`, { params: { limit: 12 } }),

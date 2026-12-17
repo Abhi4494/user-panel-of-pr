@@ -53,7 +53,7 @@ One Vercel project serves both UIs:
   sits inside the panel's `/dashboard` root, which the website already forwards, so no website change is needed.
   Every other path still serves the panel. Keep `BASE` in `src/lib/paths.ts` and `NEW_UI_BASE` in
   `client/src/lib/newUiUrl.ts` in step with those rewrites.
-- It runs on mock data (`VITE_USE_MOCK` is not set, mock is the default). The panel's toggle is hidden unless
+- It uses the real API (there is no mock switch any more). The panel's toggle is hidden unless
   `VITE_DISPLAY_UI_TOGGLE_BUTTON=true` is set for that build.
 
 ## Routes
@@ -119,9 +119,9 @@ plain SVG path, so there is no map library at runtime.
 
 ## Data
 
-Every screen reads from `src/services/priceIntelligence.ts`. Screens are moved from mock data to the real API one at a
-time; a function that is wired calls the API when `VITE_USE_MOCK=false` (set in `.env.development`, so `npm run dev` uses
-the real API) and returns mock data otherwise (the hosted preview). The HTTP client (`src/lib/http.ts`) uses the old
+Screens read from `src/services/`. Those wired to the API (dashboard, explore, price trend, saved graphs, graph builder,
+account) always call it; there is no mock switch. The few functions without an API yet (insights, disruptions, stories,
+news, workspaces, chat threads, reports) still return mock data from `src/data/`. The HTTP client (`src/lib/http.ts`) uses the old
 panel's session cookies and `x-auth-token` (read from `client/.env*`), renews an expired session once, and sends the user
 to `/account/login` if that fails.
 
@@ -131,10 +131,8 @@ Wired so far:
   (`/account/profile`), Change Password (`/account/change-password`) and Manage Subscription
   (`/account/manage-subscription`). Same API calls as the old panel's pages. Help Center still opens the old panel.
 
-Still mock: everything else.
-
-Original note: To integrate the API, replace each function body
-with an `http` call (`src/lib/http.ts`, axios) and keep the signatures; set `VITE_USE_MOCK=false`.
+Still mock: insights, disruptions, stories, news, workspaces, chat threads, reports. To wire one, replace its body with an
+`http` call (`src/lib/http.ts`, axios) and keep the signature.
 
 ## Switching between UIs
 
