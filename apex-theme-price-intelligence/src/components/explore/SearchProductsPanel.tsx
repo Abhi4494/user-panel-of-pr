@@ -11,6 +11,8 @@ import { listProductGrades, listProductLocations, searchCatalogue, type PanelCho
 
 /** Same threshold as the reference app: shorter text does not narrow the lists. */
 const MIN_QUERY = 3;
+/** Most series the Compare chart draws (one colour each). */
+export const MAX_COMPARE = 6;
 
 interface Option {
   value: string;
@@ -95,7 +97,29 @@ function Column({ title, icon: Icon, options, value, onChange, empty, loading, s
   );
 }
 
+/** One product + location (+ grade) picked in compare mode. */
+export interface PanelSelection {
+  slug: string;
+  name: string;
+  productId: number;
+  location: string;
+  locationLabel: string;
+  locationId?: number;
+  grade: string | null;
+}
+
+/** Compare mode: the panel collects several selections ("Add product") instead of opening one product page. */
+export interface PanelCompare {
+  added: PanelSelection[];
+  onAdd: (selection: PanelSelection) => void;
+  onRemove: (selection: PanelSelection) => void;
+  /** "View result": the products added so far. */
+  onViewResult: (selections: PanelSelection[]) => void;
+}
+
 interface SearchProductsPanelProps {
+  /** Compare mode (the Compare tab); without it the panel opens a product's price trend. */
+  compare?: PanelCompare;
   /** Close the panel. Everything typed or chosen in it is discarded: it is mounted only while open. */
   onClose: () => void;
   /** Text filter already applied on the page (?q=): the search field starts with it. */
@@ -110,7 +134,7 @@ interface SearchProductsPanelProps {
  * column to the products whose name matches. View Result opens that product's price trend at the chosen location and
  * grade.
  */
-export function SearchProductsPanel({ onClose, initialText }: SearchProductsPanelProps) {
+export function SearchProductsPanel({ onClose, initialText, compare }: SearchProductsPanelProps) {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
@@ -230,8 +254,28 @@ export function SearchProductsPanel({ onClose, initialText }: SearchProductsPane
     clearChoices();
   };
   const clearAll = () => {
+    compare?.added.forEach(compare.onRemove);
     changeText("");
     inputRef.current?.focus();
+  };
+
+  /** The choice in the columns as a selection, once product, location (and grade) are complete. */
+  const pending = (): PanelSelection | null => {
+    if (!chosen || requesting || !slug || !location || !canView) return null;
+    const loc = locations.find((l) => l.value === location);
+    return { slug, name: chosen.name, productId: Number(chosen.id) || 0, location, locationLabel: loc?.label ?? location, locationId: loc?.id, grade };
+  };
+  const sameSelection = (a: PanelSelection, b: PanelSelection) => a.slug === b.slug && a.location === b.location && a.grade === b.grade;
+  const addProduct = () => {
+    const sel = pending();
+    if (!sel || !compare) return;
+    if (!compare.added.some((a) => sameSelection(a, sel))) compare.onAdd(sel);
+    setSlug(null);
+    setLocation(null);
+    setGrade(null);
+  };
+  const viewCompare = () => {
+    if (compare && compare.added.length > 0) compare.onViewResult(compare.added);
   };
 
   const viewResult = () => {
@@ -325,15 +369,40 @@ export function SearchProductsPanel({ onClose, initialText }: SearchProductsPane
         />
       </div>
 
+      {compare && compare.added.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-gray-100 px-4 py-2.5 text-xs">
+          <span className="font-semibold text-ink-muted">Added ({compare.added.length}):</span>
+          {compare.added.map((a) => (
+            <span key={`${a.slug}|${a.location}|${a.grade ?? ""}`} className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-white py-1 pl-2.5 pr-1.5 text-ink">
+              {a.name} · {a.locationLabel}
+              {a.grade ? ` · ${a.grade}` : ""}
+              <button type="button" aria-label={`Remove ${a.name} · ${a.locationLabel}`} onClick={() => compare.onRemove(a)} className="grid size-4 place-items-center rounded-full text-ink-muted hover:bg-surface-muted hover:text-red-600">
+                <X className="size-3" aria-hidden />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       <div className="flex items-center justify-between border-t border-gray-100 px-4 py-2.5">
         <Button variant="outline" size="sm" className="h-8 border-red-700 px-4 font-medium text-red-700 hover:bg-red-50 hover:text-red-700" onClick={clearAll}>
           Clear All
         </Button>
         <div className="flex items-center gap-3">
           {requestDone && <Notice kind="success">{requestDone}</Notice>}
-          <Button size="sm" className="px-5 font-semibold" disabled={!canView} onClick={viewResult}>
-            {requesting ? "Request Access" : "View Result"}
-          </Button>
+          {compare ? (
+            <>
+              <Button variant="outline" size="sm" className="border-brand/40 px-4 font-medium text-brand hover:bg-lavender hover:text-brand-deep" disabled={pending() === null || compare.added.length >= MAX_COMPARE} onClick={addProduct}>
+                Add product
+              </Button>
+              <Button size="sm" className="px-5 font-semibold" disabled={compare.added.length === 0} onClick={viewCompare}>
+                View result
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" className="px-5 font-semibold" disabled={!canView} onClick={viewResult}>
+              {requesting ? "Request Access" : "View Result"}
+            </Button>
+          )}
         </div>
       </div>
       {chosen && (

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowUpRight, BookmarkPlus, Download, Info, Plus, Search } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, /* BookmarkPlus, */ Download, Info, Plus, Search } from "lucide-react";
 import {
   Button,
   Select,
@@ -14,7 +14,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@procure-resource/ui";
-import type { Range, SeriesPoint } from "@/data/series";
+import type { Range } from "@/data/series";
 import { formatMoney } from "@/lib/format";
 import { paths } from "@/lib/paths";
 import { NotSubscribedError, getExportRows, getProductTrend, getSeriesPoints, getTrendFilters, sliceRange, type ProductTrend, type TextBlock, type TrendChange, type TrendLink } from "@/services/priceTrend";
@@ -26,9 +26,8 @@ import { DeltaBadge } from "@/components/common/DeltaBadge";
 import { Notice } from "@/components/common/Notice";
 import { PriceChart, type ChartSeries } from "@/components/common/PriceChart";
 import { RangeToggle } from "@/components/common/RangeToggle";
-import { SaveGraphDialog } from "@/components/trends/SaveGraphDialog";
-import { AddSeriesDialog } from "@/components/trends/AddSeriesDialog";
-import type { ExtraSeries } from "@/services/graphBuilder";
+// import { SaveGraphDialog } from "@/components/trends/SaveGraphDialog"; // "Add to Dashboard" is off: the staging product page has no save icon.
+import type { PanelSelection } from "@/components/explore/SearchProductsPanel";
 import { SearchProductsPanel } from "@/components/explore/SearchProductsPanel";
 import { RequestProductDialog } from "@/components/account/RequestProductDialog";
 
@@ -183,10 +182,8 @@ function ProductPicker() {
 
 function ProductTrendPage({ slug, params, setParams }: { slug: string; params: URLSearchParams; setParams: ReturnType<typeof useSearchParams>[1] }) {
   const [range, setRange] = useState<Range>("3M");
-  const [addOpen, setAddOpen] = useState(false);
-  const [compareOpen, setCompareOpen] = useState(false);
-  // Series added with "Compare material" (kept until the product changes).
-  const [added, setAdded] = useState<(ExtraSeries & { points: SeriesPoint[] })[]>([]);
+  // const [addOpen, setAddOpen] = useState(false); // "Add to Dashboard" (off, see the button below)
+  const navigate = useNavigate();
   const [searchOpen, setSearchOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -221,16 +218,15 @@ function ProductTrendPage({ slug, params, setParams }: { slug: string; params: U
   const series: ChartSeries[] = trend
     ? [
         { key: trend.slug, name: saved ? `${trend.name} (${trend.locationName})` : trend.name, color: SERIES_COLORS[0]!, points: trend.series },
-        ...[...(extras ?? []), ...added].filter((x) => x.points.length > 0).map((x, i) => ({ key: x.key, name: x.name, points: x.points, color: SERIES_COLORS[(i + 1) % SERIES_COLORS.length]! })),
+        ...(extras ?? []).filter((x) => x.points.length > 0).map((x, i) => ({ key: x.key, name: x.name, points: x.points, color: SERIES_COLORS[(i + 1) % SERIES_COLORS.length]! })),
       ]
     : [];
 
-  const addSeries = async (entries: ExtraSeries[]) => {
+  /** "+" (Add to compare): opens the Compare tab with this product and location already in its list. */
+  const addToCompare = () => {
     if (!trend) return;
-    const fresh = entries.filter((e) => e.key !== `${trend.slug}-${trend.location}` && ![...(extras ?? []), ...added].some((x) => x.key === e.key));
-    const loaded = await Promise.all(fresh.map(async (e) => ({ ...e, points: await getSeriesPoints(e.slug, e.locationShortName, currency, 0, trend.unitId) })));
-    setAdded((cur) => [...cur, ...loaded.filter((e) => e.points.length > 0)]);
-    setRange("Max");
+    const selection: PanelSelection = { slug: trend.slug, name: trend.name, productId: trend.id, location: trend.location, locationLabel: trend.locationName, locationId: trend.locationId, grade: null };
+    navigate(paths.compare, { state: { add: selection } });
   };
 
   const download = async () => {
@@ -332,12 +328,15 @@ function ProductTrendPage({ slug, params, setParams }: { slug: string; params: U
                 <Button variant="outline" size="icon" className="size-8" aria-label="Download data" onClick={download} disabled={!trend || downloading}>
                   <Download />
                 </Button>
-                <Button variant="outline" size="icon" className="size-8 border-brand/40 text-brand" aria-label="Compare material" title="Compare material" onClick={() => setCompareOpen(true)} disabled={!trend}>
+                <Button variant="outline" size="icon" className="size-8 border-brand/40 text-brand" aria-label="Add to compare" title="Add to compare" onClick={addToCompare} disabled={!trend}>
                   <Plus />
                 </Button>
+                {/* "Add to Dashboard" save icon: commented out to match staging, which has no save on the product page
+                    (comparisons are saved from the Compare tab). Restore together with SaveGraphDialog below and `addOpen`.
                 <Button variant="outline" size="icon" className="size-8 border-brand/40 text-brand" aria-label="Add to Dashboard" title="Add to Dashboard" onClick={() => setAddOpen(true)} disabled={!trend}>
                   <BookmarkPlus />
                 </Button>
+                */}
                 <Button variant="outline" size="icon" className="size-8" aria-label="Chart information" onClick={() => setInfoOpen(true)} disabled={!trend}>
                   <Info />
                 </Button>
@@ -353,9 +352,6 @@ function ProductTrendPage({ slug, params, setParams }: { slug: string; params: U
                   <li key={x.key} className="inline-flex items-center gap-1.5 rounded-full border border-divider px-2.5 py-1 text-xs text-ink">
                     <span className="size-2 rounded-full" style={{ background: x.color }} aria-hidden />
                     {x.name}
-                    {added.some((a) => a.key === x.key) && (
-                      <button type="button" aria-label={`Remove ${x.name}`} className="ml-0.5 text-ink-muted hover:text-red-600" onClick={() => setAdded((cur) => cur.filter((a) => a.key !== x.key))}>×</button>
-                    )}
                   </li>
                 ))}
               </ul>
@@ -386,25 +382,23 @@ function ProductTrendPage({ slug, params, setParams }: { slug: string; params: U
         </div>
       </div>
 
+      {/* "Add to Dashboard" dialog (off with its button above):
       {trend && (
-        <>
-          <AddSeriesDialog open={compareOpen} onOpenChange={setCompareOpen} unitId={trend.unitId} onAdd={addSeries} />
-          <SaveGraphDialog
-            open={addOpen}
-            onOpenChange={setAddOpen}
-            graphName={saved?.title ?? trend.name}
-            graph={{
-              unitId: trend.unitId,
-              currency: trend.currency,
-              series: [
-                { productId: trend.id, locationId: trend.locationId, isDefault: true },
-                ...extraDefs.map((x) => ({ productId: x.productId, locationId: x.locationId, isDefault: false })),
-                ...added.map((x) => ({ productId: x.productId, locationId: x.locationId, isDefault: false })),
-              ],
-            }}
-          />
-        </>
+        <SaveGraphDialog
+          open={addOpen}
+          onOpenChange={setAddOpen}
+          graphName={saved?.title ?? trend.name}
+          graph={{
+            unitId: trend.unitId,
+            currency: trend.currency,
+            series: [
+              { productId: trend.id, locationId: trend.locationId, isDefault: true },
+              ...extraDefs.map((x) => ({ productId: x.productId, locationId: x.locationId, isDefault: false })),
+            ],
+          }}
+        />
       )}
+      */}
       {trend && <ChartInfoDialog open={infoOpen} onOpenChange={setInfoOpen} info={trend.info} price={trend.price} unit={trend.unit} currency={currency} />}
       <RequestProductDialog
         open={requestOpen}

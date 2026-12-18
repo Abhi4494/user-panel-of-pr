@@ -31,8 +31,8 @@ const SORTS = ["Created (newest)", "Created (oldest)", "Name A–Z"];
 /** "Product · Location" of one series: what the chip and the legend say. */
 const chipOf = (x: SavedGraph["series"][number]) => [x.productName, x.locationName].filter(Boolean).join(" · ");
 
-/** The page that shows a saved graph: the product page with the graph's products, location and currency. */
-const viewHref = (g: SavedGraph) => paths.product(g.slug, { location: g.locationShortName, currency: g.currency, saved: String(g.id) });
+/** A saved view opens on the Compare tab with its products loaded (as in staging). */
+const viewHref = (g: SavedGraph) => paths.compareSaved(g.id);
 
 function GraphCard({ item, onDelete }: { item: SavedGraph; onDelete: (g: SavedGraph) => void }) {
   const preview = useAsync(() => getSavedSeries(item), [item.id]);
@@ -71,7 +71,7 @@ function GraphCard({ item, onDelete }: { item: SavedGraph; onDelete: (g: SavedGr
           </Link>
         </Button>
         <Button asChild variant="outline" size="icon" className="ml-auto size-8">
-          <Link to={viewHref(item)} aria-label={`Open ${item.title}`} title="Open the graph to review it">
+          <Link to={viewHref(item)} aria-label={`Open ${item.title}`} title="Open the workspace to review it">
             <Pencil />
           </Link>
         </Button>
@@ -185,7 +185,7 @@ export function MySpacePage() {
         </div>
         {error && !data && <p className="py-10 text-center text-sm text-red-700" role="alert">We could not load your saved graphs right now. Please try again.</p>}
         {!loading && !error && items.length === 0 && (
-          <p className="py-10 text-center text-sm text-ink-muted">{(data ?? []).length ? "No saved graph matches these filters." : "No saved graphs yet. Open a product and choose “Add to Dashboard” to save its graph here."}</p>
+          <p className="py-10 text-center text-sm text-ink-muted">{(data ?? []).length ? "No saved graph matches these filters." : "No saved workspaces yet. Compare products and choose “Save to My Workspace” to keep a view here."}</p>
         )}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-divider pt-3">
           <div className="flex items-center gap-3">

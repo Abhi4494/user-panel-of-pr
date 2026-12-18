@@ -17,6 +17,8 @@ export const paths = {
     return `${BASE}/price-trends?${query}`;
   },
   compare: `${BASE}/compare`,
+  /** A saved workspace view opens on the Compare tab: /compare?saved=<id>. */
+  compareSaved: (id: number) => `${BASE}/compare?saved=${id}`,
   news: `${BASE}/news`,
   disruption: `${BASE}/live-disruption`,
   workspace: `${BASE}/my-workspace`,

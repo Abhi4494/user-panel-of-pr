@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { Bell, Menu, Search, TrendingUp, Sparkles } from "lucide-react";
+import { Bell, Menu, Search, TrendingUp /* , Sparkles */ } from "lucide-react";
 import { cn } from "@procure-resource/ui";
 import { VersionSwitch } from "./VersionSwitch";
 import { UserMenu } from "./UserMenu";
@@ -16,9 +16,11 @@ interface Tab {
 
 const TABS: Tab[] = [
   { label: "Dashboard", to: paths.home },
-  { label: "Explore Products", to: paths.explore, also: [paths.trends, paths.compare] },
-  { label: "Live Disruption", to: paths.disruption },
-  { label: "News & Development", to: paths.news },
+  { label: "Explore Products", to: paths.explore, also: [paths.trends] },
+  { label: "Compare", to: paths.compare },
+  // Hidden for now (uncomment to bring back):
+  // { label: "Live Disruption", to: paths.disruption },
+  // { label: "News & Development", to: paths.news },
   { label: "My Space", to: paths.workspace },
 ];
 
@@ -61,6 +63,7 @@ export function TopNav({ onOpenMenu }: TopNavProps) {
             {tab.label}
           </NavLink>
         ))}
+        {/* "Inrity AI" button hidden for now; remove the comment markers to bring it back (also restore the Sparkles import).
         <NavLink
           to={paths.inrity}
           className={({ isActive: a }) =>
@@ -73,6 +76,7 @@ export function TopNav({ onOpenMenu }: TopNavProps) {
           <Sparkles className="size-3.5" aria-hidden />
           Inrity AI
         </NavLink>
+        */}
       </nav>
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
