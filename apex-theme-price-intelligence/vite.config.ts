@@ -17,24 +17,9 @@ export const PROD_BASE = "/panel-assets/new/";
 export default defineConfig(({ command, mode }) => {
   const port = Number(process.env.NEW_UI_PORT ?? 5174);
   // The API token is the old panel's (client/.env*): read it from there instead of keeping a second copy here.
-  const panelEnv = loadEnv(mode, path.resolve(__dirname, "../client"), ["VITE_", "NEW_UI_", "API_PROXY_TARGET"]);
+  const panelEnv = loadEnv(mode, path.resolve(__dirname, "../client"), ["VITE_", "NEW_UI_"]);
   const sameOrigin = (process.env.NEW_UI_SAME_ORIGIN ?? panelEnv.NEW_UI_SAME_ORIGIN) === "1";
   const apiToken = process.env.VITE_API_AUTH_TOKEN ?? panelEnv.VITE_API_AUTH_TOKEN ?? "";
-  // Standalone dev (http://localhost:5174): the page calls a relative `/api/...`, so this server must forward it to the API
-  // exactly like the panel's dev server does (client/vite.config.ts, same API_PROXY_TARGET). Without this the calls land on
-  // Vite's own page and the user, profile and every other API call fail. The session cookie is shared with the panel
-  // because cookies ignore ports (both are `localhost`), so a login on :5173 also signs in :5174.
-  const apiTarget = process.env.API_PROXY_TARGET ?? panelEnv.API_PROXY_TARGET;
-  if (command === "serve" && !apiTarget) {
-    throw new Error("API_PROXY_TARGET is not set. Add it to client/.env.development (the new UI reads the panel's file).");
-  }
-  const apiProxy = {
-    target: apiTarget,
-    changeOrigin: true,
-    // Re-issue the API's session cookies for localhost so the browser keeps them.
-    cookieDomainRewrite: "",
-    cookiePathRewrite: "/",
-  };
   return {
   base: command === "build" || sameOrigin ? PROD_BASE : "/",
   define: {
@@ -51,11 +36,6 @@ export default defineConfig(({ command, mode }) => {
   },
   // strictPort: the old panel links to this exact port in dev, so fail loudly instead of drifting to another one.
   // Same-origin mode: the page is opened on another port, so HMR's websocket must connect straight here.
-  server: {
-    port,
-    strictPort: true,
-    ...(sameOrigin ? { hmr: { host: "localhost", clientPort: port } } : {}),
-    proxy: { "/api": apiProxy, "/uploaded-files": apiProxy },
-  },
+  server: { port, strictPort: true, ...(sameOrigin ? { hmr: { host: "localhost", clientPort: port } } : {}) },
   };
 });
