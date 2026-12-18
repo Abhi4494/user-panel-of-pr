@@ -1,6 +1,6 @@
 import axios from "axios";
 import { type Range, type SeriesPoint } from "@/data/series";
-import { http } from "@/lib/http";
+import { fileUrl, http } from "@/lib/http";
 import { toProductInfo, type ProductInfo } from "@/services/productInfo";
 
 /**
@@ -29,6 +29,8 @@ export interface TextBlock {
 export interface TrendLink {
   title: string;
   description?: string;
+  /** Card image of a news article. */
+  imageUrl?: string;
   href: string;
 }
 
@@ -160,9 +162,9 @@ function toChange(counter: Row, prefix: string): TrendChange {
   return { percent: available ? percent : null, previousPrice: available && Number.isFinite(previous) ? previous : null };
 }
 
-const links = (list: unknown, titleKeys: string[], base: string): TrendLink[] =>
+const links = (list: unknown, titleKeys: string[], base: string, imageKey?: string): TrendLink[] =>
   rows(list)
-    .map((r) => ({ title: titleKeys.map((k) => asText(r[k])).find(Boolean) ?? "", description: asText(r.ShortDescription) || undefined, href: asText(r.Url) ? `${WEBSITE}/${base}/${asText(r.Url)}` : "" }))
+    .map((r) => ({ title: titleKeys.map((k) => asText(r[k])).find(Boolean) ?? "", description: asText(r.ShortDescription) || undefined, imageUrl: imageKey && asText(r[imageKey]) ? fileUrl(asText(r[imageKey])) : undefined, href: asText(r.Url) ? `${WEBSITE}/${base}/${asText(r.Url)}` : "" }))
     .filter((l) => l.title && l.href);
 
 /** The product page's data for a location and currency. Throws `NotSubscribedError` when the user has no access. */
@@ -222,7 +224,7 @@ export async function getProductTrend(slug: string, { location, currency, savedG
       supply: toBlocks(infoText.Facts),
       players: toBlocks(infoText.TopPlayers),
       applications: toBlocks(infoText.Weather),
-      news: links(data.article_list, ["Title"], "news-and-articles"),
+      news: links(data.article_list, ["Title"], "news-and-articles", "CardImage"),
       reports: links(data.pcr_report_list, ["ShortName", "Name"], "cost-analysis"),
     },
   };

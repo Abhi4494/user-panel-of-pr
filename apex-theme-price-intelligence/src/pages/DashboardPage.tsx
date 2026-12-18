@@ -2,8 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, ExternalLink } from "lucide-react";
 import { Button, cn } from "@procure-resource/ui";
-import { DISRUPTIONS } from "@/data/content";
-import { getBookmarks, getDashboardOverview, getReportShowcase, getTopGainers, REPORT_LIST_URL, type DashboardReport, type ReportKind } from "@/services/dashboard";
+import { getBookmarks, getDashboardOverview, getLatestNews, getReportShowcase, getTopGainers, REPORT_LIST_URL, type DashboardReport, type ReportKind } from "@/services/dashboard";
 import { useAsync } from "@/lib/useAsync";
 import { paths } from "@/lib/paths";
 import { Sparkline } from "@/components/common/Sparkline";
@@ -69,6 +68,8 @@ export function DashboardPage() {
   const overview = useAsync(getDashboardOverview, []);
   const gainers = useAsync(getTopGainers, []);
   const bookmarks = useAsync(getBookmarks, []);
+  const news = useAsync(() => getLatestNews(4), []);
+  const articles = news.data ?? [];
   const showcase = useAsync(() => getReportShowcase(kind), [kind]);
   const reports = showcase.data?.reports;
 
@@ -93,29 +94,23 @@ export function DashboardPage() {
           <GainerCarousel gainers={gainers.data} loading={gainers.loading} />
         </section>
 
-        <section className={cn(CARD, "flex flex-col px-4 pb-3 pt-4")} aria-label="Market disruption">
-          <div className="flex flex-1 flex-col">
-            <p className={CARD_LABEL}>Market disruption</p>
-            <p className="mt-2 text-[11px] uppercase tracking-wide text-[#94a3b8]">2 live · 1 critical</p>
-            <p className="mt-4 text-sm leading-relaxed text-[#64748b]">Prices surge as EU demand tightens battery-grade supply.</p>
-            <ul className="mb-3 mt-3 space-y-1.5">
-              {DISRUPTIONS.filter((d) => d.status === "Active").slice(0, 3).map((d) => (
-                <li key={d.id} className="flex items-center gap-2 rounded-lg bg-[#faf7ff] px-2.5 py-1.5 text-xs">
-                  <span className={cn("size-1.5 shrink-0 rounded-full", d.severity === "Critical" ? "bg-red-500" : d.severity === "High" ? "bg-orange-500" : "bg-amber-400")} aria-hidden />
-                  <span className="truncate font-semibold text-ink">{d.facility}</span>
-                  <span className="ml-auto shrink-0 text-ink-muted">{d.product}</span>
+        <section className={cn(CARD, "flex flex-col px-4 pb-3 pt-4")} aria-label="Latest news">
+          <p className={CARD_LABEL}>News</p>
+          <p className="mt-2 text-[11px] uppercase tracking-wide text-[#94a3b8]">Your subscribed products</p>
+          <ul className="mt-3 flex-1 divide-y divide-divider">
+            {articles.length === 0 ? (
+              <li className="py-3 text-sm text-[#64748b]">{news.loading ? "Loading..." : "Latest news for the products you subscribe to will appear here."}</li>
+            ) : (
+              articles.map((n) => (
+                <li key={n.id} className="py-2.5 first:pt-0">
+                  <a href={n.href || undefined} target="_blank" rel="noreferrer" className="line-clamp-2 block text-sm font-bold leading-snug text-[#1e293b] hover:text-brand">{n.title}</a>
+                  {n.summary && <p className="mt-1 line-clamp-2 text-[11px] text-[#64748b]">{n.summary}</p>}
+                  {n.date && <p className="mt-0.5 text-[11px] text-[#94a3b8]">{n.date}</p>}
                 </li>
-              ))}
-            </ul>
-            <Link to={paths.disruption} className={cn(PILL_LINK, "mt-auto self-start")}>View disruptions <span className="text-sm">→</span></Link>
-          </div>
-          <div className="mt-3 border-t border-[#e5e8ed] pt-4">
-            <p className={CARD_LABEL}>News</p>
-            <p className="mt-2 text-lg font-bold leading-snug text-[#1e293b]">EU announces new tariffs on imported polymers</p>
-            <hr className="my-2 border-divider" />
-            <p className="text-[11px] text-[#64748b]">Steel demand climbs in Southeast Asia as construction rebounds.</p>
-            <Link to={paths.news} className={cn(PILL_LINK, "mt-[19px]")}>View all news <span className="text-sm">→</span></Link>
-          </div>
+              ))
+            )}
+          </ul>
+          <Link to={paths.news} className={cn(PILL_LINK, "mt-3 self-start")}>View all news <span className="text-sm">→</span></Link>
         </section>
 
         <div className="flex flex-col gap-2 md:col-span-2 md:grid md:grid-cols-2 md:items-start xl:col-span-1 xl:flex xl:flex-col xl:items-stretch">
@@ -140,19 +135,19 @@ export function DashboardPage() {
               </div>
               <span className="rounded-full bg-brand-subtle px-2 py-[3px] text-[10px] font-semibold uppercase tracking-wide text-brand">{bookmarks.data ? `${n(bookmarks.data.total)} saved` : "…"}</span>
             </div>
-            <div className="flex flex-1 flex-col justify-center px-5 py-2">
+            <div className="flex flex-1 flex-col px-5 py-2">
               {bookmarks.data && bookmarks.data.items.length === 0 ? (
                 <p className="rounded-[10px] border border-dashed border-divider p-3 text-center text-xs text-ink-muted">Nothing saved yet. Save a graph from any product to see it here.</p>
               ) : (
-                <div className="grid grid-cols-2 gap-2.5">
-                  {(bookmarks.data?.items ?? [null, null]).map((b, i) => (
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                  {(bookmarks.data?.items ?? [null, null, null, null]).map((b, i) => (
                     <div key={b?.id ?? i} className="flex min-w-0 flex-col gap-2 rounded-[10px] bg-[#faf7ff] p-3">
                       {b ? (
                         <>
                           <p className="flex items-center gap-1.5 text-sm font-semibold text-ink"><img src={BOOKMARK_DOTS[i % 2]} alt="" aria-hidden className="size-2.5 shrink-0" /><span className="truncate" title={b.title}>{b.title}</span></p>
                           <p className="truncate text-[11px] text-ink-placeholder">{b.subtitle || " "}</p>
-                          <div className="h-6 w-[140px] max-w-full">
-                            {b.values.length > 1 && <Sparkline values={b.values} color={BOOKMARK_COLORS[i % 2]} height={24} fill={false} strokeWidth={1.5} />}
+                          <div className="h-10 w-full">
+                            {b.values.length > 1 && <Sparkline values={b.values} color={BOOKMARK_COLORS[i % 2]} height={40} fill={false} strokeWidth={1.5} />}
                           </div>
                         </>
                       ) : (

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowUpRight, Download, Info, Plus, Search, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, BookmarkPlus, Download, Info, Plus, Search } from "lucide-react";
 import {
   Button,
   Select,
@@ -23,11 +23,9 @@ import { ChartInfoDialog } from "@/components/trends/ChartInfoDialog";
 import { SERIES_COLORS, listSavedGraphs } from "@/services/savedGraphs";
 import { useAsync } from "@/lib/useAsync";
 import { DeltaBadge } from "@/components/common/DeltaBadge";
-import { PageTitle } from "@/components/common/PageTitle";
 import { Notice } from "@/components/common/Notice";
 import { PriceChart, type ChartSeries } from "@/components/common/PriceChart";
 import { RangeToggle } from "@/components/common/RangeToggle";
-import { ActiveDisruptions, AnalystInsights } from "@/components/trends/InsightsPanel";
 import { SaveGraphDialog } from "@/components/trends/SaveGraphDialog";
 import { AddSeriesDialog } from "@/components/trends/AddSeriesDialog";
 import type { ExtraSeries } from "@/services/graphBuilder";
@@ -101,6 +99,30 @@ function Blocks({ blocks }: { blocks: TextBlock[] }) {
   return <>{out}</>;
 }
 
+/** A side card listing related links (news articles, production cost reports). */
+function LinkSection({ title, links, empty }: { title: string; links: TrendLink[]; empty: string }) {
+  return (
+    <section className="pi-card p-4" aria-label={title}>
+      <h2 className="text-sm font-semibold text-ink">{title}</h2>
+      {links.length === 0 ? (
+        <p className="mt-2 text-xs text-ink-muted">{empty}</p>
+      ) : (
+        <ul className="pi-scroll mt-2 max-h-[300px] divide-y divide-divider overflow-y-auto">
+          {links.map((l) => (
+            <li key={l.href} className="py-2.5">
+              <a href={l.href} target="_blank" rel="noreferrer" className="group block">
+                {l.imageUrl && <img src={l.imageUrl} alt="" loading="lazy" className="mb-2 aspect-video w-full rounded-lg object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
+                <span className="inline-flex items-start gap-1 text-[13px] font-medium leading-snug text-ink group-hover:text-brand-deep">{l.title} <ArrowUpRight className="mt-0.5 size-3.5 shrink-0 text-brand" aria-hidden /></span>
+                {l.description && <span className="mt-1 block text-[11px] text-ink-muted">{l.description}</span>}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /** The text and link tabs under the chart (`PriceTrendsOtherInfo`, related articles and cost reports). */
 function ContextTabs({ trend }: { trend: ProductTrend }) {
   const { tabs } = trend;
@@ -109,8 +131,6 @@ function ContextTabs({ trend }: { trend: ProductTrend }) {
     { id: "supply", label: "Supply", lines: tabs.supply },
     { id: "players", label: "Top Players", lines: tabs.players },
     { id: "apps", label: "Applications", lines: tabs.applications },
-    { id: "news", label: "News", links: tabs.news },
-    { id: "reports", label: "Production Cost Reports", links: tabs.reports },
   ];
   const first = list.find((t) => (t.lines?.length ?? t.links?.length ?? 0) > 0)?.id ?? "drivers";
   return (
@@ -238,32 +258,7 @@ function ProductTrendPage({ slug, params, setParams }: { slug: string; params: U
 
   return (
     <div className="w-full p-4 sm:p-6">
-      <PageTitle
-        leading={
-          <Link to={saved ? paths.workspace : paths.explore} className="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">
-            <ArrowLeft className="size-4" aria-hidden /> Back
-          </Link>
-        }
-        title={saved?.title ?? (trend ? trend.name : notSubscribed?.target?.productName || <Skeleton className="h-8 w-48" />)}
-        subtitle={trend ? `${saved ? `${trend.name} · ` : ""}Spot Price · ${currency.toUpperCase()} per ${trend.unit.toLowerCase()}` : undefined}
-        actions={
-          <>
-            <Button variant="outline" size="sm" onClick={() => setCompareOpen(true)} disabled={!trend} className="border-brand/40 text-brand hover:bg-lavender hover:text-brand-deep">
-              <Plus aria-hidden /> Compare material
-            </Button>
-            <Button size="sm" onClick={() => setAddOpen(true)} disabled={!trend}>
-              Add to Dashboard
-            </Button>
-            <Button asChild size="icon" className="size-9 bg-gradient-to-br from-inrity-from to-inrity-to" aria-label="Ask Inrity AI">
-              <Link to={paths.inrity}>
-                <Sparkles aria-hidden />
-              </Link>
-            </Button>
-          </>
-        }
-      />
-
-      <div className="pi-card mb-4 grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.2fr_1fr_1fr_0.8fr]">
+      <div className="pi-card mb-4 grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.2fr_1fr_1fr_0.8fr_auto]">
         <div className="grid gap-1">
           <label htmlFor="f-search" className="text-[11px] font-medium text-ink-muted">Search</label>
           <div className="relative">
@@ -300,6 +295,11 @@ function ProductTrendPage({ slug, params, setParams }: { slug: string; params: U
             </SelectContent>
           </Select>
         </div>
+        <div className="flex items-end">
+          <Button asChild variant="outline" className="h-9 w-full border-brand/40 text-brand hover:bg-lavender hover:text-brand-deep lg:w-auto">
+            <Link to={saved ? paths.workspace : paths.explore}><ArrowLeft aria-hidden /> Back</Link>
+          </Button>
+        </div>
       </div>
 
       {requestDone && <Notice kind="success" className="mb-3">{requestDone}</Notice>}
@@ -331,6 +331,12 @@ function ProductTrendPage({ slug, params, setParams }: { slug: string; params: U
                 <RangeToggle value={range} onChange={setRange} />
                 <Button variant="outline" size="icon" className="size-8" aria-label="Download data" onClick={download} disabled={!trend || downloading}>
                   <Download />
+                </Button>
+                <Button variant="outline" size="icon" className="size-8 border-brand/40 text-brand" aria-label="Compare material" title="Compare material" onClick={() => setCompareOpen(true)} disabled={!trend}>
+                  <Plus />
+                </Button>
+                <Button variant="outline" size="icon" className="size-8 border-brand/40 text-brand" aria-label="Add to Dashboard" title="Add to Dashboard" onClick={() => setAddOpen(true)} disabled={!trend}>
+                  <BookmarkPlus />
                 </Button>
                 <Button variant="outline" size="icon" className="size-8" aria-label="Chart information" onClick={() => setInfoOpen(true)} disabled={!trend}>
                   <Info />
@@ -375,8 +381,8 @@ function ProductTrendPage({ slug, params, setParams }: { slug: string; params: U
         </div>
 
         <div className="space-y-4">
-          <AnalystInsights />
-          <ActiveDisruptions />
+          {trend ? <LinkSection title="News" links={trend.tabs.news} empty={`No news is available for ${trend.name} yet.`} /> : <Skeleton className="h-40" />}
+          {trend ? <LinkSection title="Production Cost Reports" links={trend.tabs.reports} empty={`No production cost reports are available for ${trend.name} yet.`} /> : <Skeleton className="h-40" />}
         </div>
       </div>
 

@@ -44,15 +44,26 @@ export async function getTopGainers(limit = 3): Promise<TopGainer[]> {
   return (Array.isArray(data?.data) ? data.data : []) as TopGainer[];
 }
 
+export interface LatestNews { id: number; title: string; summary: string; date: string; href: string }
+
+/** The newest published news / article linked to a product the user is subscribed to (`GET /latest-news`); empty when there is none. */
+export async function getLatestNews(limit = 1): Promise<LatestNews[]> {
+  const { data } = await http.get("/v1/user-panel/latest-news", { params: { limit } });
+  const rows: Record<string, unknown>[] = Array.isArray(data?.data) ? data.data : [];
+  return rows
+    .map((r) => ({ id: Number(r.ArticleID), title: String(r.Title ?? ""), summary: String(r.ShortDescription ?? ""), date: String(r.PublishedDate ?? ""), href: r.Url ? `${WEBSITE}/news-and-articles/${String(r.Url)}` : "" }))
+    .filter((n) => n.title);
+}
+
 export interface Bookmark { id: number; title: string; subtitle: string; values: number[] }
 export interface BookmarkSummary { total: number; items: Bookmark[] }
 
-/** Saved graphs ("bookmarks"): the count plus the first two with a small price line. */
+/** Saved graphs ("bookmarks"): the count plus the first four with a small price line. */
 export async function getBookmarks(): Promise<BookmarkSummary> {
   const { data } = await http.get("/v1/user-panel/my-saved-graphs");
   const graphs: Record<string, unknown>[] = Array.isArray(data?.data) ? data.data : [];
   const items = await Promise.all(
-    graphs.slice(0, 2).map(async (g): Promise<Bookmark> => {
+    graphs.slice(0, 4).map(async (g): Promise<Bookmark> => {
       const names = ((g.series as { productName?: string }[] | undefined) ?? []).map((s) => s.productName).filter(Boolean);
       const title = String(g.title || names.join(" vs ") || "Saved graph");
       const subtitle = [g.locationName, g.unitName].filter(Boolean).join(" · ");
