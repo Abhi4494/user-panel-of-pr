@@ -12,6 +12,10 @@ npm run dev:client     # React app on http://localhost:5173
 npm run dev:server     # API on http://localhost:4000
 ```
 
+The client is one Vite app with two UIs on the same server: the user panel, and the re-branded Price Intelligence UI at
+`/dashboard/price-intelligence/index` (code in `client/src/features/price-intelligence`, shared component library in
+`client/src/shared-ui`; see the README in the first one).
+
 ## Checks (the same ones CI runs on every push)
 
 ```bash

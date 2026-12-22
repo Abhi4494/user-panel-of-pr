@@ -1,0 +1,122 @@
+/*
+ * Inter is provided by the consuming app (shell + procure360 already self-host it,
+ * no runtime CDN). The lib only declares the font-family stack below.
+ */
+/*
+ * This file holds only the tokens and global base rules. The Tailwind entry (`@import "tailwindcss"`, `@config`, `@source`)
+ * lives in the importing stylesheet (src/features/price-intelligence/index.css), because it must be written once per entry.
+ * It must never be imported by the old panel: it is global (`:root` tokens, `body`).
+ *
+ * Compatibility with the Tailwind v3 look this library was designed for (v4 changed these defaults):
+ *  - the default border colour was gray-200, now currentcolor;
+ *  - buttons showed a pointer cursor, now the default one;
+ *  - placeholders were gray-400, now the current colour at 50%.
+ */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-gray-400);
+  }
+  option {
+    padding: 0 2px 1px;
+  }
+}
+
+/*
+ * @procure-resource/ui — design tokens
+ * Single source of truth for the Procurement Analytics brand kit.
+ * Verified against the Figma "Shared UI" brand kit (2026-06-21).
+ *
+ * Two token layers live here:
+ *  1. Raw brand tokens (--brand-*, --surface-*, --semantic-*) — hex, used by the Tailwind preset.
+ *  2. shadcn-compatible HSL bridge (--primary, --border, …) — kept so existing consumer
+ *     code using `bg-primary`/`border-border` etc. keeps working, mapped to brand values.
+ *
+ * Inter is self-hosted via @fontsource (imported from index.ts) — no runtime CDN.
+ */
+
+@layer base {
+  :root {
+    /* ── shadcn HSL bridge (mapped to brand) ── */
+    --background: 228 33% 97%;        /* surface/app-bg #F5F6FA */
+    --foreground: 222 47% 11%;        /* text/primary #111827 */
+    --card: 0 0% 100%;                /* surface/card #FFFFFF */
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 260 68% 57%;           /* brand/primary #7847DC */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 20% 98%;         /* surface/card-muted #F9FAFB */
+    --secondary-foreground: 222 47% 11%;
+    --muted: 210 20% 98%;
+    --muted-foreground: 220 9% 46%;   /* text/secondary #6B7280 */
+    --accent: 258 73% 95%;            /* brand/primary-subtle #EEE7FC */
+    --accent-foreground: 258 57% 39%; /* brand/primary-pressed #4E2B9C */
+    --destructive: 0 84% 60%;         /* semantic/error #EF4444 */
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 13% 91%;            /* surface/divider #E5E7EB */
+    --input: 216 12% 84%;             /* surface/border-strong #D1D5DB */
+    --ring: 260 68% 57%;              /* brand/primary #7847DC */
+    --radius: 0.5rem;                 /* matches procure360 (client-approved): lg=8 md=6 sm=4 */
+
+    /* ── raw brand tokens (hex) ── */
+    --brand: #7847DC;
+    --brand-hover: #6339C2;
+    --brand-pressed: #4E2B9C;
+    --brand-subtle: #EEE7FC;
+    --brand-deep: #5B2FB8;
+    --header-deep: #2D1B5E;
+    --header-mid: #4A1D8F;
+    --header-light: #6B2FB8;
+
+    --surface-app: #F5F6FA;
+    --surface-card: #FFFFFF;
+    --surface-card-muted: #F9FAFB;
+    --surface-divider: #E5E7EB;
+    --surface-border-strong: #D1D5DB;
+
+    --text-primary: #111827;
+    --text-secondary: #6B7280;
+    --text-placeholder: #9CA3AF;
+
+    --success: #10B981;
+    --success-subtle: #D1FAE5;
+    --warning: #F59E0B;
+    --warning-subtle: #FEF3C7;
+    --error: #EF4444;
+    --error-subtle: #FEE2E2;
+    --info: #3B82F6;
+    --info-subtle: #DBEAFE;
+  }
+}
+
+@layer base {
+  * {
+    border-color: hsl(var(--border));
+  }
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-family: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* DataTable (AG Grid) — uppercase tracked headers to match the procure360 table look. */
+.pr-datatable .ag-header-cell-text {
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 12px;
+}

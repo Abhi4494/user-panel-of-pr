@@ -21,6 +21,8 @@ writeFileSync('.vercel/output/config.json', JSON.stringify({
     { src: '^/api/(.*)$', dest: `${target}/api/$1` },
     { src: '^/uploaded-files/(.*)$', dest: `${target}/uploaded-files/$1` },
     { handle: 'filesystem' },
+    // The re-branded Price Intelligence UI is the second entry of the client build (client/price-intelligence.html).
+    { src: '^/dashboard/price-intelligence(/.*)?$', dest: '/price-intelligence.html' },
     { src: '^/(?!api/|uploaded-files/|panel-assets/).*$', dest: '/index.html' },
   ],
 }, null, 2));

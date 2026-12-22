@@ -4,8 +4,8 @@
     { "source": "/panel-assets/:path*", "destination": "/:path*" },
     { "source": "/api/:path*", "destination": "https://api.claight.net/procurement_resource_live/api/:path*" },
     { "source": "/uploaded-files/:path*", "destination": "https://api.claight.net/procurement_resource_live/uploaded-files/:path*" },
-    { "source": "/dashboard/price-intelligence", "destination": "/new/index.html" },
-    { "source": "/dashboard/price-intelligence/:path*", "destination": "/new/index.html" },
+    { "source": "/dashboard/price-intelligence", "destination": "/price-intelligence.html" },
+    { "source": "/dashboard/price-intelligence/:path*", "destination": "/price-intelligence.html" },
     { "source": "/((?!api/|uploaded-files/|panel-assets/).*)", "destination": "/index.html" }
   ]
 }

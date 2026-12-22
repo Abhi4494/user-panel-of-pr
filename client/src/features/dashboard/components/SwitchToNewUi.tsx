@@ -5,7 +5,7 @@ import { UI_TOGGLE_ENABLED, UI_VERSION_KEY, newUiHref } from '@/lib/newUiUrl';
  * Header toggle that opens the current route in the re-branded UI. It is part of `TopBar`, so it shows on every
  * dashboard screen until the user flips it. The choice is remembered for the new UI's "Switch to Old Version" toggle.
  *
- * Label + toggle like `VersionSwitch` in apex-theme-price-intelligence ("Switch to Old Version"), but deliberately
+ * Label + toggle like `VersionSwitch` in features/price-intelligence ("Switch to Old Version"), but deliberately
  * loud and worded as an invitation ("Try New Dashboard"): this is the call to
  * action that moves users to the new version, so it is a gradient pill with a pulsing glow ring and a
  * toggle knob that nudges sideways. Both animations stop once it is flipped and for users who prefer reduced motion.

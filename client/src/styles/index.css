@@ -1,5 +1,12 @@
 @import 'tailwindcss';
 
+/* The re-branded Price Intelligence UI and its shared library have their own stylesheet (see features/price-intelligence/index.css). */
+@source not '../features/price-intelligence';
+@source not '../shared-ui';
+@source not '../price-intelligence-main.tsx';
+@source not '../../price-intelligence.html';
+@source not '../../scripts';
+
 /*
  * Design tokens. Values are taken from the reference site's login.css / pr_custom.css /
  * parsley.css — see docs/design-system.md before changing them.

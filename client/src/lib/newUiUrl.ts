@@ -1,12 +1,8 @@
 /**
- * The re-branded Price Intelligence UI (`apex-theme-price-intelligence`) is a separate app.
- *
- * VITE_NEW_UI_URL is its origin, no trailing slash. Empty = same origin (production, where it is served under this
- * domain). When unset in `npm run dev` it falls back to the new app's dev server on localhost:5174.
- * Same-origin dev (this machine only): `NEW_UI_SAME_ORIGIN=1` and an empty `VITE_NEW_UI_URL=` in client/.env.local.
+ * The re-branded Price Intelligence UI (`src/features/price-intelligence`) is a second entry (`price-intelligence.html`)
+ * of this same Vite app, so its links are always on the same origin as the panel (dev server and production alike).
  */
-const configured = import.meta.env.VITE_NEW_UI_URL;
-const base = (configured ?? (import.meta.env.DEV ? 'http://localhost:5174' : '')).replace(/\/+$/, '');
+const base = '';
 
 /** Only the text `true` (any case, spaces ignored) turns the toggle on. Unset, empty or anything else keeps it hidden. */
 export function isToggleEnabled(value: string | undefined): boolean {
@@ -26,7 +22,7 @@ export const UI_VERSION_KEY = 'pi-ui-version';
 /**
  * Where the new UI lives. It has its own prefix inside this panel's `/dashboard` root (the public website forwards
  * `/dashboard/*` to this deployment, so no website change is needed) and `client/vercel.json` rewrites it to the
- * new UI's index.html. Keep in step with `BASE` in apex-theme-price-intelligence/src/lib/paths.ts.
+ * new UI's entry (`price-intelligence.html`). Keep in step with `BASE` in src/features/price-intelligence/lib/paths.ts.
  */
 export const NEW_UI_BASE = '/dashboard/price-intelligence';
 

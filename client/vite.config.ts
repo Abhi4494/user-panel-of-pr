@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig, loadEnv, type ProxyOptions } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
@@ -8,9 +8,32 @@ import tailwindcss from '@tailwindcss/vite';
  * location is written in code. Vite picks the files by mode: `npm run dev` reads `.env.development`, `npm run build`
  * reads `.env.production`, and `.env.local` (this machine only) overrides both.
  */
+
+/** Where the re-branded Price Intelligence UI lives. Keep in step with `BASE` in src/features/price-intelligence/lib/paths.ts. */
+const PRICE_INTELLIGENCE_PATH = /^(\/panel-assets)?\/dashboard\/price-intelligence(\/|\?|$)/;
+
+/**
+ * Dev only. The app has two HTML entries: `index.html` (the user panel) and `price-intelligence.html` (the re-branded UI,
+ * which has its own stylesheet so the shared library's global rules never touch the panel). In production Vercel rewrites
+ * `/dashboard/price-intelligence/*` to the second entry (client/vercel.json); this does the same for the dev server.
+ * The optional `/panel-assets` prefix is how the Next site forwards the panel in `PANEL_BEHIND_NEXT` mode.
+ */
+function priceIntelligenceEntry(): Plugin {
+  return {
+    name: 'price-intelligence-entry',
+    configureServer(server) {
+      const base = server.config.base;
+      server.middlewares.use((req, _res, next) => {
+        if (req.method === 'GET' && req.url && PRICE_INTELLIGENCE_PATH.test(req.url)) req.url = `${base}price-intelligence.html`;
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig(({ command, mode }) => {
   // API_PROXY_TARGET has no VITE_ prefix: it is only used by this dev server and never reaches the browser bundle.
-  const { API_PROXY_TARGET, PANEL_BEHIND_NEXT, NEW_UI_PORT, NEW_UI_SAME_ORIGIN } = loadEnv(mode, process.cwd(), '');
+  const { API_PROXY_TARGET, PANEL_BEHIND_NEXT } = loadEnv(mode, process.cwd(), '');
   // Dev only: when the panel is proxied through the Next site (same origin), its assets live under /panel-assets/ so they
   // can't collide with Next's own URLs. Enabled by PANEL_BEHIND_NEXT=1 in client/.env.local; unset = plain localhost:5173.
   const behindNext = command === 'serve' && PANEL_BEHIND_NEXT === '1';
@@ -28,26 +51,28 @@ export default defineConfig(({ command, mode }) => {
     cookiePathRewrite: '/',
   };
 
-  // Dev only, opt-in per machine (NEW_UI_SAME_ORIGIN=1 and an empty VITE_NEW_UI_URL= in client/.env.local; off by default, then
-  // the new UI is opened on its own port). The new UI (../apex-theme-price-intelligence) keeps its own Vite server, but is
-  // reached THROUGH this one so both UIs share one origin (localhost:5173, or the website on :3000). Its files live under /panel-assets/new/ and its
-  // pages under /dashboard/price-intelligence; the optional /panel-assets prefix is how Next forwards them in behindNext mode.
-  const newUi = { target: `http://localhost:${NEW_UI_PORT || 5174}`, changeOrigin: true };
-  const newUiProxy: Record<string, ProxyOptions> = command === 'serve' && NEW_UI_SAME_ORIGIN === '1'
-    ? {
-        '/panel-assets/new': newUi,
-        '^(/panel-assets)?/dashboard/price-intelligence(/|\\?|$)': { ...newUi, rewrite: () => '/panel-assets/new/index.html' },
-      }
-    : {};
-
   return {
     // Production builds also use /panel-assets/ so the panel can be served under the website's domain (the website forwards
     // /panel-assets/* to this deployment) without its files clashing with the website's own URLs.
     base: behindNext || command === 'build' ? '/panel-assets/' : '/',
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), priceIntelligenceEntry()],
     resolve: {
-      // Keep in sync with `paths` in tsconfig.app.json.
-      alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+      alias: [
+        // Keep in sync with `paths` in tsconfig.app.json / tsconfig.pi.json and with vitest.config.ts.
+        { find: '@procure-resource/ui', replacement: fileURLToPath(new URL('./src/shared-ui/index.ts', import.meta.url)) },
+        { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
+      ],
+      // One copy of React / Recharts, so hooks and contexts are shared by the shared UI library and the app.
+      dedupe: ['react', 'react-dom', 'recharts'],
+    },
+    build: {
+      rollupOptions: {
+        // Two entries: the user panel and the re-branded Price Intelligence UI (see priceIntelligenceEntry above).
+        input: {
+          main: fileURLToPath(new URL('./index.html', import.meta.url)),
+          'price-intelligence': fileURLToPath(new URL('./price-intelligence.html', import.meta.url)),
+        },
+      },
     },
     server: {
       port: 5173,
@@ -60,7 +85,6 @@ export default defineConfig(({ command, mode }) => {
         '/uploaded-files': apiProxy,
         // News article card images.
         '/newsarticles/files': apiProxy,
-        ...newUiProxy,
       },
     },
   };

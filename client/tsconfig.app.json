@@ -23,5 +23,7 @@
 
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src"]
+  "include": ["src"],
+  // The re-branded UI and its shared library are checked by tsconfig.pi.json (their own, slightly different strictness).
+  "exclude": ["src/features/price-intelligence", "src/shared-ui", "src/price-intelligence-main.tsx"]
 }
