@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode, type TransitionEvent } from 'react';
 import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
-
+ 
 interface CarouselProps<T> {
   /** Accessible name of the region, e.g. "Industries". */
   label: string;
